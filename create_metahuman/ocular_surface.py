@@ -76,7 +76,7 @@ def _aperture_margin(reference, faces, adjacency, cap, rim, eye, eye_triangles):
     edge=np.flatnonzero((~visible&neighbor&domain.reshape(x.shape)).ravel())
     if visible.sum()<24 or len(edge)<24:raise ValueError('The original native reference has no identifiable open-eye silhouette')
     d=distance[faces[hit[edge]]];valid=np.all(d>=0,axis=1)
-    if valid.sum()<len(edge)*.9:raise ValueError('Native eye silhouette does not belong to the expected lid topology')
+    if valid.sum()<len(edge)*.9:raise ValueError('Native eye silhouette does not belong to the expected lid topology ('+str(int(valid.sum()))+'/'+str(len(edge))+' supported samples)')
     sampled=np.sum(d[valid]*bary[edge[valid]],axis=1);median=float(np.median(sampled));step=int(np.floor(median+.5))
     if not 1<=step<len(interiors)-2:raise ValueError('Native eye aperture lies outside the supported eyelid collar')
     patch=faces[np.all(interiors[step][faces],axis=1)]

@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "destination": "models/texture-restoration/sd15-depth-control",
+  "reserve_gib": 4,
+  "assets": [
+    {
+      "file": "config.json",
+      "bytes": 945,
+      "git_sha1": "5c10feecb9047e7ea30cc567f1ff4e2d5086a979",
+      "source": "https://huggingface.co/lllyasviel/control_v11f1p_sd15_depth/resolve/539f99181d33db39cf1af2e517cd8056785f0a87/config.json"
+    },
+    {
+      "file": "diffusion_pytorch_model.fp16.safetensors",
+      "bytes": 722598642,
+      "sha256": "838f3e848cb93231d41084d858d117416ab32907a5c8c80c421a131d101ba1ef",
+      "source": "https://huggingface.co/lllyasviel/control_v11f1p_sd15_depth/resolve/539f99181d33db39cf1af2e517cd8056785f0a87/diffusion_pytorch_model.fp16.safetensors"
+    }
+  ],
+  "manifest": {
+    "source_model": "lllyasviel/control_v11f1p_sd15_depth",
+    "revision": "539f99181d33db39cf1af2e517cd8056785f0a87",
+    "license": "CreativeML OpenRAIL M",
+    "model_card": "https://huggingface.co/lllyasviel/control_v11f1p_sd15_depth"
+  }
+}

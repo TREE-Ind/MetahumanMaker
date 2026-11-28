@@ -80,6 +80,18 @@ def update(request_path):
         if scope not in {'DETAIL','SKIN','ALL_HEAD'} or not {'NORMAL','CAVITY'}.issubset(selected) or selected-allowed:raise ValueError('Map selection differs from the requested scope')
         for group in ({'CM1','CM2','CM3'},{'WM1','WM2','WM3'}):
             if selected&group and selected&group!=group:raise ValueError('Incomplete expression map set')
+        # Creator can substitute transient animated textures even when its
+        # texture override struct contains CM/WM entries. Retain explicit
+        # inputs on character-owned skin instances across all native LODs.
+        needs_animated_materials=bool(selected&{'CM1','CM2','CM3','WM1','WM2','WM3'})
+        if needs_animated_materials and not overrides.get_editor_property('enable_material_overrides'):
+            if any(faces.values()) or materials.get_editor_property('body') or materials.get_editor_property('teeth_and_eyes'):
+                raise ValueError('Retain disabled artist material overrides before enabling animated skin maps')
+        if needs_animated_materials and not any(faces.values()):
+            for label in ('LOD0','LOD1','LOD2','LOD3','LOD4','LOD5TO7'):
+                parent=unreal.load_asset('/MetaHumanCharacter/Materials/MI_Skin_Head_UI_'+('LOD57' if label=='LOD5TO7' else label))
+                if not parent:raise ValueError('Native animated skin parent is unavailable: '+label)
+                faces[getattr(unreal.MetaHumanCharacterSkinMaterialSlot,label)]=parent
         bindings=runpy.run_path(str(snapshot/'unreal_roughness.py'))
         if 'ROUGHNESS' in selected:
             if not faces or any(not material for material in faces.values()):raise ValueError('Head roughness refresh needs existing managed skin overrides')
@@ -132,6 +144,9 @@ def update(request_path):
         # Only head material overrides are changed. Shared artist overrides
         # receive private copies; shared parent graphs remain read-only.
         private={}
+        if needs_animated_materials:
+            retained_body=bindings['retain_body_texture_inputs'](character,overrides,live)
+            if retained_body:materials.set_editor_property('body',retained_body)
         for key,material in faces.items():
             if not material:continue
             if not isinstance(material,unreal.MaterialInstanceConstant):raise ValueError('This head material needs an explicit refresh adapter')
@@ -161,6 +176,13 @@ def update(request_path):
             if kind in KINDS:face[getattr(unreal.FaceTextureType,KINDS[kind][0])]=texture
         textures.set_editor_property('face',face);overrides.set_editor_property('texture_overrides',textures);overrides.set_editor_property('enable_texture_overrides',True)
         materials.set_editor_property('skin',faces);overrides.set_editor_property('material_overrides',materials);skin.set_editor_property('texture_material_overrides',overrides)
+        if needs_animated_materials:
+            overrides.set_editor_property('enable_material_overrides',True)
+            # Native UI updates are gated by this flag once any material
+            # override is enabled. Explicit CM/WM texture overrides remain
+            # authoritative; enabling their instances must not freeze skin UI.
+            overrides.set_editor_property('inherit_ui_params_and_src_textures',True)
+            skin.set_editor_property('texture_material_overrides',overrides)
         subsystem.commit_skin_settings(character,skin)
         changed_names={KINDS[kind][1] if kind in KINDS else 'Roughness' for kind in imported}
         refreshed_materials={material.get_path_name() for material in faces.values() if material}

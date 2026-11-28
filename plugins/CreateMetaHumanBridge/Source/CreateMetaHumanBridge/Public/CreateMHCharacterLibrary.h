@@ -2,6 +2,10 @@
 #include "Kismet/BlueprintFunctionLibrary.h"
 #include "CreateMHCharacterLibrary.generated.h"
 
+class UBlueprint;
+class USkeletalMesh;
+class USkeletalMeshComponent;
+
 UCLASS()
 class CREATEMETAHUMANBRIDGE_API UCreateMHCharacterLibrary : public UBlueprintFunctionLibrary
 {
@@ -26,6 +30,21 @@ public:
      */
     UFUNCTION(BlueprintCallable, Category="Create MetaHuman")
     static bool RefreshSkinPreview(UObject* Character);
+
+    /** Update the parametric Character's embedded body DNA from its evaluated
+     * state export, so reopen uses the same neutral body as the current edit. */
+    UFUNCTION(BlueprintCallable, Category="Create MetaHuman")
+    static bool CommitParametricBodyPreviewDNA(UObject* Character, const FString& BodyDNAFile);
+
+    /** Link the character preview to the calibrated morphs on its assembly. */
+    UFUNCTION(BlueprintCallable, Category="Create MetaHuman")
+    static bool LinkCreatorArmCorrectives(UObject* Character, UBlueprint* Assembly, USkeletalMesh* Body);
+
+    UFUNCTION(BlueprintCallable, Category="Create MetaHuman")
+    static FString InspectCreatorArmCorrectives(UObject* Character);
+
+    UFUNCTION(BlueprintCallable, Category="Create MetaHuman")
+    static USkeletalMeshComponent* GetCreatorDrivingMesh(UObject* Character);
 
     /** Pass a private pipeline through the native build boundary. Validation
      * only checks configuration; execution requires an editable ready character.

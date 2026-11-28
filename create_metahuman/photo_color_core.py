@@ -63,6 +63,14 @@ def feature_alignment(projected, observed, indices=None):
             mapper = RBFInterpolator(source, target, kernel='thin_plate_spline',
                                      smoothing=regularization)
             mapped = mapper(grid).reshape(resolution, resolution, 2)
+            # Facial TPS controls do not constrain the neck. Fade their
+            # displacement to identity below the chin instead of dragging
+            # neck skin with an extrapolated mouth/nose correction.
+            chin=float(projected[8,1])
+            span=max(float(np.ptp(projected[:,1])),.05)
+            blend=np.clip((y-(chin-.15*span))/(.15*span),0,1)
+            blend=blend*blend*(3-2*blend)
+            mapped=np.stack((x,y),axis=-1)+(mapped-np.stack((x,y),axis=-1))*blend[...,None]
         except (ValueError, np.linalg.LinAlgError) as exc:
             raise ValueError('Photo features could not form a stable projection') from exc
         dy, dx = np.gradient(mapped, 1 / resolution, axis=(0, 1))
@@ -211,6 +219,70 @@ def project(points, triangles, uv, photo, face_mask, fallback, scale, strength=1
     output = fallback.copy()
     output[..., :3] += (color - output[..., :3]) * influence[..., None]
     return output, influence
+
+
+def photo_primary_albedo(neutral_skin, observed, confidence, *, continue_nearby=False):
+    """Finish a photo-driven atlas with calibrated neutral skin on unseen texels.
+
+    Inputs are linear RGB. The fallback must be a clean native skin atlas.
+    """
+    if neutral_skin.shape != observed.shape or neutral_skin.shape != confidence.shape + (3,):
+        raise ValueError('Use corresponding skin, observed RGB and visibility atlases')
+    if not all(np.isfinite(value).all() for value in (neutral_skin, observed, confidence)):
+        raise ValueError('Photo albedo inputs must be finite')
+    clean_luma = neutral_skin.mean(2)
+    observed_luma = observed.mean(2)
+    stable = (confidence > .8) & (clean_luma > .12) & (observed_luma > .12) & (observed_luma < .72)
+    if np.count_nonzero(stable) < 100:
+        raise ValueError('Photo projection has too little well-observed skin for fallback calibration')
+    ratio = (observed[stable] + .012) / (neutral_skin[stable] + .012)
+    gain = np.exp(np.clip(np.median(np.log(ratio), axis=0), -.6, .6))
+    base = neutral_skin * gain
+    if continue_nearby:
+        # Normalize convolution by visibility so holes use nearby skin
+        # instead of black texels or a flat color around the lids and nostrils.
+        from PIL import Image
+        from scipy.ndimage import gaussian_filter
+
+        height, width = confidence.shape
+        scale = min(1., 768 / max(height, width))
+        small = (max(1, round(width * scale)), max(1, round(height * scale)))
+
+        def resize(values, size):
+            return np.asarray(Image.fromarray(values).resize(size, Image.Resampling.BILINEAR))
+
+        donor = np.clip((confidence - .25) / .55, 0., 1.)
+        support = gaussian_filter(resize(donor, small), 5.)
+        envelope = np.clip((resize(support, (width, height)) - .035) / .29, 0., 1.)
+        for channel in range(3):
+            numerator = gaussian_filter(resize(observed[..., channel] * donor, small), 5.)
+            nearby = resize(numerator / np.maximum(support, .01), (width, height))
+            base[..., channel] += (nearby - base[..., channel]) * envelope
+    weight = np.clip((confidence - .035) / .72, 0., 1.)
+    weight = weight * weight * (3. - 2. * weight)
+    output = base + (observed - base) * weight[..., None]
+    return np.clip(output, 0., 1.), gain.tolist()
+
+
+def guide_source_albedo(base, observed, confidence, *, strength=.48, radius=8.):
+    """Match projected photo color while retaining high-frequency mesh texture."""
+    from scipy.ndimage import gaussian_filter
+
+    if (base.shape != observed.shape or base.shape != confidence.shape + (3,)
+            or not 0 <= strength <= 1 or not np.isfinite(radius) or radius <= 0):
+        raise ValueError('Use matching linear RGB maps, visibility and a bounded color transfer')
+    if not all(np.isfinite(value).all() for value in (base, observed, confidence)):
+        raise ValueError('Source texture guidance inputs must be finite')
+    weight = np.clip(confidence, 0., 1.)
+    support = gaussian_filter(weight, radius)
+    result = base.copy()
+    for channel in range(3):
+        original = np.log(np.maximum(base[..., channel], .008))
+        target = np.log(np.maximum(observed[..., channel], .008))
+        delta = gaussian_filter((target - original) * weight, radius)
+        delta = np.clip(delta / np.maximum(support, .01), -.55, .55)
+        result[..., channel] *= np.exp(delta * weight * strength)
+    return np.clip(result, 0., 1.)
 
 
 def register_view(points, target):
@@ -376,6 +448,8 @@ def complete_skin_tone(base, projected, confidence, triangles, uv, gain, points=
     np.add.at(constraint, ids, observed_uv * weight[:, None])
     constraint /= np.maximum(observed_weight[:, None], 1e-8)
     strength = 12 * np.minimum(observed_weight, 1)
+    if not np.any(strength>0):
+        raise ValueError('No visible skin constraints reached the tone-continuation surface; inspect texture tile coordinates')
     edges = np.unique(np.sort(np.concatenate(
         (triangles[:, [0, 1]], triangles[:, [1, 2]], triangles[:, [2, 0]])), axis=1), axis=0)
     row = np.r_[edges[:, 0], edges[:, 1]]
@@ -407,9 +481,16 @@ def complete_skin_tone(base, projected, confidence, triangles, uv, gain, points=
         full_size, Image.Resampling.BILINEAR)) for channel in range(3)], axis=-1)
     baseline_tone = np.stack([np.asarray(Image.fromarray(clean[..., channel]).resize(
         full_size, Image.Resampling.BILINEAR)) for channel in range(3)], axis=-1)
-    matched[..., :3] *= np.clip((np.exp(absolute_tone) - .008) / np.maximum(baseline_tone, .008), .1, 10)
+    # Preserve local skin variation around the solved absolute tone instead of
+    # retaining low-frequency shadows from a much darker fallback. Clamping a
+    # tone multiplier left those shadows as dark neck/ear patches when the
+    # reference and fallback exposures were far apart. Bound the detail ratio
+    # itself, so unsupported dark pixels cannot dominate the continued color.
+    detail=np.clip(matched[..., :3]/np.maximum(baseline_tone,.008),.5,2.)
+    matched[..., :3]=np.maximum(np.exp(absolute_tone)-.008,0)*detail
     return matched, {'method': 'SURFACE_TONE_CONTINUATION', 'constrained_vertices': int(np.count_nonzero(strength)),
-                     'solves_absolute_color': True}
+                     'solves_absolute_color': True,'detail_ratio_range':[.5,2.],
+                     'fallback_low_frequency_replaced':True}
 
 
 def uv_coverage(uv, shape):

@@ -1,4 +1,4 @@
-"""Transactional neutral-head repair with inverse skinning while expressions are visible."""
+"""Transactional skin-surface repair, with inverse skinning for head expressions."""
 
 import bpy
 import numpy as np
@@ -32,19 +32,24 @@ def physical_groups(template, f, reference):
 
 
 class RestoreSession:
-    def __init__(self, context, mode=None):
+    def __init__(self, context, mode=None, *, source_object=None, target_object=None):
         self.context = context
         self.scene = context.scene
         self.s, self.f = self.scene.cm_settings, self.scene.cm_features
-        self.obj = self.s.result
-        m.check_mesh(self.obj, "Head result")
+        self.obj = target_object if target_object is not None else self.s.result
+        body = self.obj == self.f.body_result and self.obj != self.s.result
+        if target_object is not None and self.obj not in (self.s.result, self.f.body_result):
+            raise ValueError('Repair the accepted head or body result')
+        m.check_mesh(self.obj, "Body result" if body else "Head result")
+        if body and self.f.expression_active:
+            raise ValueError('Return to Neutral before repairing the body')
         if (
             context.mode != "OBJECT"
             or self.f.full_sculpt
             or self.f.body_editing
             or self.f.restore_editing
         ):
-            raise ValueError("Finish the current edit before repairing the head")
+            raise ValueError("Finish the current edit before repairing the skin surface")
         self.original_selection = list(context.selected_objects)
         self.original_active = context.view_layer.objects.active
         self.native = bool(self.f.expression_active)
@@ -53,16 +58,17 @@ class RestoreSession:
             raise ValueError('Return to Neutral before smoothing on the source mesh')
         self.source_tree = None
         if self.mode == 'SURFACE':
-            m.check_mesh(self.s.source, 'Reference source')
-            self.source_tree = m.source_bvh(context, self.s.source)
+            source=source_object if source_object is not None else self.s.source
+            m.check_mesh(source, 'Reference source')
+            self.source_tree = m.source_bvh(context, source)
         self.initial_collapsed = set(m.collapsed_faces(context, self.obj)) if self.mode == 'SURFACE' else set()
         self.original_neutral = expressions.neutral_coordinates(context, self.obj)
         self.original_posed = m.evaluated_coordinates(context, self.obj)
         if len(self.original_neutral) != len(self.obj.data.vertices):
             raise ValueError(
-                "Repair the base head; finish topology-changing modifiers first"
+                "Repair the base skin; finish topology-changing modifiers first"
             )
-        template = self.s.template
+        template = self.f.body_template if body else self.s.template
         if template and m.topology(template) == m.topology(self.obj):
             reference = m.coordinates(template)
         else:
@@ -83,6 +89,7 @@ class RestoreSession:
         # sculpt detail when an artist moves the character.
         rotation, scale, translation = geometry.similarity(physical_reference, clean)
         physical_reference = physical_reference @ rotation * scale + translation
+        self.physical_reference = physical_reference
         edges = np.unique(np.sort(self.groups[m.edges(self.obj)], axis=1), axis=0)
         edges = edges[edges[:, 0] != edges[:, 1]]
         self.physical_edges = edges
@@ -186,17 +193,26 @@ class RestoreSession:
         self.delta_posed += (self.target_posed - self.delta_posed) * weights[:, None]
         self.write()
 
-    def polish_region(self, centers, radius, strength=.4, *, iterations=30, source_adherence=None):
+    def polish_region(self, centers, radius, strength=.4, *, iterations=30, source_adherence=None, max_source_distance=None, projection='NEAREST', projection_direction=None, vertex_weights=None, preserve_anatomy=False):
         """The Smooth on Source brush kernel, also callable for agent strokes.
 
         Preserve UV seam copies and oral interiors. Reprojection and smoothing
         together are capped at 0.5 mm per iteration; untouched points stay fixed.
+        Explicit vertex weights feather anatomical selections. Anatomy mode
+        smooths displacement relative to the aligned template instead of
+        shrinking the target surface toward its neighbor average.
         """
         if self.mode != 'SURFACE' or self.source_tree is None:
             raise ValueError('Start a Smooth on Source repair session first')
         adherence=float(self.f.restore_source_adherence if source_adherence is None else source_adherence)
         if not np.isfinite(adherence) or not 0 <= adherence <= 1:
             raise ValueError('Source adherence must be between zero and one')
+        if projection not in {'NEAREST','FRONTAL','DIRECTIONAL'}:raise ValueError('Choose nearest-surface, frontal-depth or directional projection')
+        front=np.asarray({'X':(1,0,0),'-X':(-1,0,0),'Y':(0,1,0),'-Y':(0,-1,0)}[self.f.front_axis],float)
+        if projection=='DIRECTIONAL':
+            front=np.asarray(projection_direction,float)
+            if front.shape!=(3,) or not np.isfinite(front).all() or np.linalg.norm(front)<1e-9:raise ValueError('Supply a finite nonzero world-space direction toward the reference viewer')
+            front/=np.linalg.norm(front)
         counts = self.group_counts
         clean = np.zeros((len(counts), 3))
         np.add.at(clean, self.groups, self.original_posed + self.delta_posed)
@@ -206,16 +222,36 @@ class RestoreSession:
         for center in centers:
             weight = np.maximum(weight, np.clip(1 - np.linalg.norm(clean-center, axis=1)
                                 / max(float(radius), 1e-8), 0, 1)**2)
+        if vertex_weights is not None:
+            mask = np.asarray(vertex_weights, dtype=float)
+            if mask.shape != (len(self.groups),) or not np.isfinite(mask).all() or np.any((mask < 0) | (mask > 1)):
+                raise ValueError('Supply one finite repair weight between zero and one per target vertex')
+            shared = np.ones(len(clean))
+            np.minimum.at(shared, self.groups, mask)
+            weight *= shared
         protected = np.zeros(len(clean), dtype=bool)
         np.logical_or.at(protected, self.groups, self.protected)
         weight[protected] = 0
         indices = np.flatnonzero(weight > .01)
         a, b = self.physical_edges.T
         degree = np.bincount(np.concatenate((a, b)), minlength=len(clean))
+        reference_laplacian = np.zeros_like(clean)
+        if preserve_anatomy:
+            reference = self.physical_reference
+            reference_laplacian = np.column_stack([
+                (np.bincount(a, weights=reference[b, j], minlength=len(clean))
+                 + np.bincount(b, weights=reference[a, j], minlength=len(clean)))
+                / np.maximum(degree, 1) for j in range(3)]) - reference
         limit = .0005 / max(self.scene.unit_settings.scale_length, 1e-12)
+        source_limit=limit*8 if max_source_distance is None else float(max_source_distance)
+        if not np.isfinite(source_limit) or not 0<source_limit<=max(.1/self.scene.unit_settings.scale_length,limit*8):
+            raise ValueError('Use an explicit source correspondence range up to 100 mm')
         strength = float(np.clip(strength, 0, 1))
         if strength == 0 or not len(indices):
             return
+        self.obj.data.calc_loop_triangles()
+        triangles=np.asarray([t.vertices[:] for t in self.obj.data.loop_triangles],dtype=np.int32)
+        guard=geometry.SurfaceStepGuard(clean,self.groups[triangles])
         for _ in range(max(1, min(int(iterations), 100))):
             mean = np.column_stack([
                 (np.bincount(a, weights=clean[b, j], minlength=len(clean))
@@ -223,15 +259,19 @@ class RestoreSession:
                 / np.maximum(degree, 1) for j in range(3)])
             trial = clean.copy()
             for index in indices:
-                point = clean[index] + (mean[index]-clean[index])*.4
+                point = clean[index] + (mean[index]-clean[index]-reference_laplacian[index])*.4
+                if projection!='NEAREST':point=clean[index]+front*np.dot(point-clean[index],front)
                 if adherence:
-                    hit, _normal, _face, _distance = self.source_tree.find_nearest(point, limit*8)
+                    if projection!='NEAREST':hit,_normal,_face,_distance=self.source_tree.ray_cast(point+front*source_limit,-front,source_limit*2)
+                    else:hit, _normal, _face, _distance = self.source_tree.find_nearest(point, source_limit)
                     if hit is not None:
                         point = np.asarray(hit)*adherence + point*(1-adherence)
                 step = (point-clean[index])*strength*weight[index]
                 step *= min(1., limit/max(float(np.linalg.norm(step)), 1e-12))
                 trial[index] += step
-            clean = trial
+            clean = guard.limit(clean,trial)
+        self.last_source_polish=dict(limited_vertices=guard.limited_vertices,protected_vertices=int(protected.sum()),source_adherence=adherence,projection=projection,
+                                     target=self.obj.name,preserve_anatomy=bool(preserve_anatomy),anatomical_mask=vertex_weights is not None)
         movement = (clean-original_groups)[self.groups]
         self.delta_posed += movement
         self.write()
@@ -261,7 +301,7 @@ class RestoreSession:
             except Exception:
                 self.finish(False)
                 raise
-            self.s.status = "Head repair applied to neutral geometry."
+            self.s.status = "Surface repair applied to neutral geometry."
         else:
             self.obj.shape_key_remove(self.key)
             if self.created_basis:
@@ -369,10 +409,10 @@ class CM_OT_repair_oral_clearance(bpy.types.Operator):
 
 
 class CM_OT_restore_brush(bpy.types.Operator):
-    """Repair the neutral head while inspecting expressions; Enter applies and Esc restores"""
+    """Repair the accepted skin surface; Enter applies and Esc restores"""
 
     bl_idname = "cm.restore_brush"
-    bl_label = "Repair Head"
+    bl_label = "Repair Surface"
     bl_options = {"REGISTER", "UNDO", "BLOCKING"}
 
     def invoke(self, context, event):
@@ -385,7 +425,9 @@ class CM_OT_restore_brush(bpy.types.Operator):
                 raise ValueError("Open a 3D viewport to repair the head")
             self.area = context.area
             self.region = next(r for r in self.area.regions if r.type == "WINDOW")
-            self.session = RestoreSession(context)
+            f = context.scene.cm_features
+            target = f.body_result if f.body_result and context.view_layer.objects.active == f.body_result else None
+            self.session = RestoreSession(context, target_object=target)
             m.activate(context, self.session.obj)
             self.down = False
             self.cursor = None

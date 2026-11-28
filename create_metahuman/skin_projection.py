@@ -51,20 +51,27 @@ def encoded(values):
 
 def sample(image, coordinates):
     width, height = image.size
-    pixels = np.asarray(image.pixels[:], dtype=np.float32).reshape(height, width, 4)
-    rgb = pixels[..., :3]
-    if image.colorspace_settings.name == 'sRGB':
-        rgb = linear(rgb)
+    pixels = np.empty(width*height*4,dtype=np.float32)
+    image.pixels.foreach_get(pixels)
+    pixels=pixels.reshape(height,width,4)
     xy = np.asarray(coordinates) * [width, height] - .5
     cells = np.floor(xy).astype(int)
     fraction = xy - cells
     x, y = cells.T
     u, v = fraction.T
-    return ((rgb[y % height, x % width] * (1 - u[:, None]) + rgb[y % height, (x + 1) % width] * u[:, None]) * (1 - v[:, None]) +
-            (rgb[(y + 1) % height, x % width] * (1 - u[:, None]) + rgb[(y + 1) % height, (x + 1) % width] * u[:, None]) * v[:, None])
+    # Decode only the sampled neighbors. A local 8K repair should not allocate
+    # additional full-atlas RGB and color-conversion buffers.
+    result = np.zeros((len(x), 3), dtype=np.float64)
+    for dx, dy, weight in ((0, 0, (1-u)*(1-v)), (1, 0, u*(1-v)),
+                           (0, 1, (1-u)*v), (1, 1, u*v)):
+        values = pixels[(y+dy) % height, (x+dx) % width, :3]
+        if image.colorspace_settings.name == 'sRGB':
+            values = linear(values)
+        result += values * weight[:, None]
+    return result
 
 
-def repair(context, source, target, source_image, output_image, missing):
+def repair(context, source, target, source_image, output_image, missing, *, uv_origin=(0,0), max_distance=None, source_face_mask=None, target_face_mask=None):
     """Fill only verified misses, sampling the nearest source triangle's real UVs.
 
     This is local surface transfer, not flat fill or texture synthesis. Refuse
@@ -75,6 +82,22 @@ def repair(context, source, target, source_image, output_image, missing):
         return {'pixels': 0, 'maximum_distance': 0.0}
     source_points, source_triangles, source_vertices, source_uv = surface(context, source)
     points, triangles, vertices, uv = surface(context, target)
+    # Explicit anatomical selections keep skin transfer away from eyeballs or
+    # other nearby surfaces, and disambiguate stacked target UV charts.
+    def selected(triangles, mask, label):
+        if mask is None:
+            return triangles
+        mask = np.asarray(mask)
+        if mask.dtype != np.bool_ or mask.shape != (len(triangles),):
+            raise ValueError(label + ' selection must contain one boolean per evaluated triangle')
+        if not mask.any():
+            raise ValueError(label + ' selection contains no triangles')
+        return triangles[mask]
+    source_triangles = selected(source_triangles, source_face_mask, 'Source')
+    triangles = selected(triangles, target_face_mask, 'Target')
+    origin=np.asarray(uv_origin,dtype=float)
+    if origin.shape!=(2,) or not np.isfinite(origin).all():raise ValueError('Use a finite target UV tile origin')
+    uv=uv-origin
     corners = uv[triangles]
     a, b = corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]
     valid = np.abs(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]) > 1e-14
@@ -85,7 +108,9 @@ def repair(context, source, target, source_image, output_image, missing):
     width, height = output_image.size
     coordinates = []
     distances = []
-    limit = np.linalg.norm(np.ptp(source_points, axis=0)) * .02
+    span=np.linalg.norm(np.ptp(source_points, axis=0))
+    limit = span * .02 if max_distance is None else float(max_distance)
+    if not np.isfinite(limit) or not 0<limit<=span*.1:raise ValueError('Keep source repair correspondences within one tenth of the source span')
     for index in ids:
         y, x = divmod(int(index), width)
         hit, _, triangle, distance = target_tree.find_nearest(((x + .5) / width, (y + .5) / height, 0))
@@ -108,4 +133,7 @@ def repair(context, source, target, source_image, output_image, missing):
     pixels[ids, :3] = colors
     pixels[ids, 3] = 1
     output_image.pixels.foreach_set(pixels.ravel())
-    return {'pixels': len(ids), 'maximum_distance': float(max(distances))}
+    return {'pixels': len(ids), 'maximum_distance': float(max(distances)),
+            'source_triangles': len(source_triangles), 'target_triangles': len(triangles),
+            'source_selection_explicit': source_face_mask is not None,
+            'target_selection_explicit': target_face_mask is not None}

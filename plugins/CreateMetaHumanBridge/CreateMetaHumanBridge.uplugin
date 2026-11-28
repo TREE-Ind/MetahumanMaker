@@ -8,12 +8,21 @@
   "CanContainContent": false,
   "Modules": [
     {
+      "Name": "CreateMetaHumanRuntime",
+      "Type": "Runtime",
+      "LoadingPhase": "Default"
+    },
+    {
       "Name": "CreateMetaHumanBridge",
       "Type": "Editor",
       "LoadingPhase": "Default"
     }
   ],
   "Plugins": [
+    {
+      "Name": "GeometryScripting",
+      "Enabled": true
+    },
     {
       "Name": "Niagara",
       "Enabled": true

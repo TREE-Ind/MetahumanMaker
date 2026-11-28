@@ -4,6 +4,24 @@ import hashlib
 import numpy as np
 
 
+def coupled_vertex_families(first_reference, second_reference, first_ring, second_ring):
+    """Combine exact native vertex families with the reviewed collar correspondence."""
+    first_ring, second_ring = np.asarray(first_ring), np.asarray(second_ring)
+    if (first_ring.ndim != 1 or first_ring.shape != second_ring.shape
+            or not len(first_ring) or first_ring.min() < 0 or second_ring.min() < 0
+            or first_ring.max() >= len(first_reference) or second_ring.max() >= len(second_reference)):
+        raise ValueError('Use the paired native boundary vertices from both meshes')
+    _, first = np.unique(first_reference, axis=0, return_inverse=True)
+    _, second = np.unique(second_reference, axis=0, return_inverse=True)
+    mapped = np.unique(np.column_stack((second[second_ring], first[first_ring])), axis=0)
+    if len(np.unique(mapped[:, 0])) != len(mapped) or len(np.unique(mapped[:, 1])) != len(mapped):
+        raise ValueError('Each physical collar vertex requires a unique counterpart')
+    aliases = np.arange(int(second.max()) + 1) + int(first.max()) + 1
+    aliases[mapped[:, 0]] = mapped[:, 1]
+    _, combined = np.unique(np.r_[first, aliases[second]], return_inverse=True)
+    return combined
+
+
 def points(value):
     result = np.asarray(value, dtype=np.float64)
     if result.ndim != 2 or result.shape[1] != 3 or not len(result):
@@ -162,6 +180,24 @@ def limit_extrapolation(vertices, deformed, controls, destinations):
     limited = np.where(magnitude <= maximum, magnitude,
         maximum * (1 + np.tanh((magnitude - maximum) / maximum)))
     return vertices + delta * (limited / np.maximum(magnitude, 1e-30))[:,None]
+
+
+def conditioned_rbf_displacement(vertices,controls,destinations,radius,regularization=1e-6,maximum_condition=1000.):
+    """Condition dense feature controls before solving their residual field.
+
+    Nearby independent detections are not exact interpolation constraints.
+    A spectral ridge prevents cancellation between almost identical Gaussian
+    columns from producing huge, unsupported displacements off the face.
+    """
+    controls=points(controls)
+    if not np.isfinite(maximum_condition) or maximum_condition<=1:raise ValueError('Choose a finite kernel condition bound above one')
+    if not np.isfinite(radius) or radius<=0:raise ValueError('Landmark radius must be positive')
+    kernel=np.exp(-np.sum((controls[:,None]-controls[None,:])**2,axis=2)/(2*radius**2))
+    spectrum=np.linalg.eigvalsh(kernel)
+    ridge=max(float(regularization),float((spectrum[-1]-maximum_condition*spectrum[0])/(maximum_condition-1)))
+    result=rbf_displacement(vertices,controls,destinations,radius,ridge)
+    return result,dict(method='SPECTRALLY_CONDITIONED_PHOTO_RBF',ridge=ridge,
+        kernel_condition=float((spectrum[-1]+ridge)/(spectrum[0]+ridge)),controls=len(controls))
 
 
 def split_vertex_error(reference, current):

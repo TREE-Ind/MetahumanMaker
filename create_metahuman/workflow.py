@@ -219,6 +219,7 @@ def attach_updated_head(context,s,f):
     context.view_layer.update()
     s.source['cm_head_placement']=json.dumps({'fit':source_fit,'placed':m.transform_state(s.source),'movement':movement.tolist()})
     head['cm_source_signature']=signature(s.source)
+    head['cm_wrap_source']=s.source
     attach_neck(context,s,f)
 
 

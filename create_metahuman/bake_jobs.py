@@ -329,6 +329,12 @@ def start(context, s, f, mode, slots=None, *, defer=False):
     snapshot = folder / "snapshot.blend"
     scene = bpy.data.scenes.new('CM_ExpressionColor') if mode=='BLOODFLOW' else context.scene.copy()
     try:
+        # A standalone scene created through RNA can have no view layer.
+        # Blender's partial .blend writer requires one when copying a scene.
+        if not scene.view_layers:
+            scene.view_layers.new('ViewLayer')
+        for layer in scene.view_layers:
+            layer.update()
         scene.cm_settings.project_dir = str(staging)
         if mode=='BLOODFLOW':
             scene.cm_settings.character_name=s.character_name;scene.cm_settings.part='HEAD'

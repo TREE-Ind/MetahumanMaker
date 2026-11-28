@@ -221,7 +221,9 @@ def signature(scene,key,cache=None,*,recipe='FINAL',include_retained=True):
                     'native':image_digest(native,cache) if native else None}
         if key.startswith('FINAL_'):
             cavity=recipe in {'CAVITY','FINAL_CAVITY'}
-            source=(detail or head) if cavity else s.source if recipe in {'SKIN_NORMAL','SOURCE_SKIN_NORMAL'} else detail or (s.source if recipe=='NORMAL' or (head and head.get('cm_body_source')!='LIBRARY') else None)
+            from .textures import projection_source
+            projection=projection_source(s,head)
+            source=(detail or head) if cavity else projection if recipe in {'SKIN_NORMAL','SOURCE_SKIN_NORMAL'} else detail or (projection if recipe=='NORMAL' or (head and head.get('cm_body_source')!='LIBRARY') else None)
             pores=bool(f.add_pores and detail and recipe not in {'NORMAL','SKIN_NORMAL','SOURCE_SKIN_NORMAL','CAVITY'})
             values.update(source=mesh_digest(bpy.context,source,cache),pores=pores,
                 pore_strength=f.pore_strength if pores else None,

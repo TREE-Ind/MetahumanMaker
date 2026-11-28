@@ -449,7 +449,8 @@ def start(context,*,refresh=False,defer=False,surface_reference=None):
         problems=map_provenance.problems(context.scene,keys=['FINAL_'+role],suffixes=('_NORMAL.png',),
             ignore_dependencies=bool(normal_recipe),cache=preparation_cache)
         if problems:raise ValueError(problems[0])
-        worker_memory=max(worker_memory,max(color_budget,normal.size[0]*normal.size[1]*96)+512*resource_budget.MIB+model_budget+surface_budget)
+        normal_pixels=max(normal.size[0]*normal.size[1],color.size[0]*color.size[1]*output_scale**2)
+        worker_memory=max(worker_memory,max(color_budget,normal_pixels*96)+512*resource_budget.MIB+model_budget+surface_budget)
         if not defer:resource_budget.require('joint skin and normal reconstruction',worker_memory)
     reference_normal=None
     if f.skin_solver_surface_repair:
@@ -634,6 +635,8 @@ def start(context,*,refresh=False,defer=False,surface_reference=None):
         'color_cleanup':f.skin_solver_color,'method':f.skin_solver_method,'normal_steps':normal_steps,'output_scale':output_scale}
     request['bloodflow']={'slots':bloodflow,'strength':f.bloodflow_strength}
     request['material_strength']=material_strength
+    if normal:
+        request['normal_output_size']=[int(color.size[0])*output_scale,int(color.size[1])*output_scale]
     if local_fill:
         request['fill_radius']=f.skin_solver_fill_radius;request['fill_method']=f.skin_solver_fill_method
     if current_material:request['material_albedo_basis']='RETAINED_INPUT' if material_input else 'CURRENT_COLOR'

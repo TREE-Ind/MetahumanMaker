@@ -7,7 +7,7 @@ from mathutils import Vector
 from . import mesh_ops as m
 
 
-def portrait(context, obj, filename, axis="-Y", bounds=None, *, color_type="SINGLE", light="STUDIO"):
+def portrait(context, obj, filename, axis="-Y", bounds=None, *, color_type="SINGLE", light="STUDIO", backface_culling=False):
     world = m.evaluated_coordinates(context, obj)
     if bounds is not None:
         world = np.asarray(bounds, dtype=float)
@@ -36,6 +36,7 @@ def portrait(context, obj, filename, axis="-Y", bounds=None, *, color_type="SING
     scene.display.shading.light = light
     scene.display.shading.color_type = color_type
     scene.display.shading.single_color = (0.65, 0.65, 0.65)
+    scene.display.shading.show_backface_culling = bool(backface_culling)
     scene.display.shading.background_type = "WORLD"
     scene.world = bpy.data.worlds.new("CM_PortraitWorld")
     scene.world.color = (0.08, 0.08, 0.08)
@@ -61,6 +62,8 @@ def auto_landmarks(context, s, f, combined=False, *, portrait_bounds=None, appen
     if s.part=='FULL_BODY' and generated_head_update(s):
         with head_source_scope(s):
             return auto_landmarks(context,s,f,combined=combined)
+    if s.part=='HEAD' and s.source and s.source.get('cm_photo_fit_report'):
+        f.landmark_kind='FACE'
     from .setup_paths import resolve
 
     resolve(f)
@@ -122,12 +125,17 @@ def auto_landmarks(context, s, f, combined=False, *, portrait_bounds=None, appen
     request = folder / "detect-request.json"
     response = folder / "detect-result.json"
     response.unlink(missing_ok=True)
+    precision={}
+    if f.landmark_kind=='FACE' and f.photo_fit_precision and s.source.get('cm_photo_fit_report'):
+        from .photo_fit_core import PHOTO_RETOPOLOGY_INDICES
+        precision['face_indices']=list(PHOTO_RETOPOLOGY_INDICES)
     request.write_text(
         json.dumps(
             {
                 "models": bpy.path.abspath(f.model_dir),
                 "kind": f.landmark_kind,
                 "images": images,
+                **precision,
             }
         )
     )
@@ -174,6 +182,8 @@ def auto_landmarks(context, s, f, combined=False, *, portrait_bounds=None, appen
                 break
             pair[role] = getattr(s, role).matrix_world.inverted() @ hit
         if len(pair) == 2:
+            if precision and any(any(np.linalg.norm(np.asarray(pair[role])-np.asarray(existing[1][role]))<1e-7 for role in ('source','template')) for existing in points):
+                continue
             points.append((index, pair))
     if len(points) < 3:
         raise ValueError(
@@ -198,6 +208,7 @@ def auto_landmarks(context, s, f, combined=False, *, portrait_bounds=None, appen
                 ),
             )
     context.view_layer.update()
+    if precision:s.source['cm_photo_retopology_anchors']=json.dumps({'requested':len(precision['face_indices']),'requested_indices':precision['face_indices'],'applied':len(points),'indices':[int(index) for index,_ in points],'policy':'REGION_BALANCED_PHOTO_FEATURES'})
     s.status = f"{len(points)} automatic {f.landmark_kind.lower()} pairs. Inspect points and correct manually before wrapping."
 
 

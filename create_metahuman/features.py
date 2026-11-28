@@ -251,6 +251,7 @@ def export_full_body(context, s, f, *, root=None):
             "BODY": body_data.get("maps", []),
         }
         data['roughness_response']=responses
+        data['body_texture_policy']=f.body_texture_policy
         if f.character_applied_skin_image:
             recipe = f.character_applied_skin_image.get('cm_native_skin_recipe')
             if recipe:
@@ -457,6 +458,7 @@ class CM_Features(bpy.types.PropertyGroup):
     texture_part: EnumProperty(
         name="Skin Part", items=[("HEAD", "Head", ""), ("BODY", "Body", "")]
     )
+    body_texture_policy: EnumProperty(name='Body Appearance',items=[('SOURCE','Source Texture','Keep supplied body colors and clothing without native underwear layers'),('NATIVE','Native Skin Layers','Allow native skin clothing layers over the supplied maps')],default='SOURCE')
     skin_map_size: EnumProperty(name='Texture Resolution',items=[(str(size),str(size),'8K needs extra memory. Smart Paint retains 8K output with a fast preview while dragging.' if size==8192 else '') for size in (512,1024,2048,4096,8192)],default='4096',
         description='Source skin resolution, independent of the final sculpt normal/cavity resolution')
     skin_bake_scope: EnumProperty(name='Bake Parts',items=[('SELECTED','Selected Part','Use the Head/Body selector'),
@@ -758,6 +760,12 @@ class CM_Features(bpy.types.PropertyGroup):
     face_controls: CollectionProperty(type=CM_BodyControl)
     show_face_features: BoolProperty(name="Face Features", default=False)
     photo_fit_status: StringProperty(name='Photo Fit Status')
+    photo_fit_precision: BoolProperty(name='Refine Facial Proportions',default=True,
+        description='Refine relative facial measurements while protecting the primary reference')
+    photo_fit_scalp_outline: BoolProperty(name='Visible Scalp Outline',default=False,
+        description='Use a clearly visible bare scalp against a light background as an additional head-shape constraint')
+    photo_mesh_depth_source: PointerProperty(name='Mesh Depth Prior',type=bpy.types.Object,
+        poll=lambda self,obj:obj.type=='MESH',description='Optional registered source mesh used as a weak facial depth prior')
     photo_color_settings: BoolProperty(name='Photo Color Settings',default=False)
     photo_base_skin_settings: BoolProperty(name='Base Skin',default=False,
         description='Choose matching head and body skin before projecting photo color')

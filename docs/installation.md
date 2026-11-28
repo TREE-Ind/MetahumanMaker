@@ -72,6 +72,8 @@ Inspect a pinned download plan first:
 python tools/provision_optional.py pisa-sr
 python tools/provision_optional.py marigold
 python tools/provision_optional.py texture-editor
+python tools/provision_optional.py skin-depth
+python tools/provision_optional.py skin-depth-base
 ```
 
 These commands report download and disk requirements. Add `--download` to fetch a chosen profile. They do not configure Torch/CUDA or select the backend inside Blender. Models can be several gigabytes; provision only what you plan to use. Existing weights keep their upstream terms.
@@ -82,6 +84,7 @@ These commands report download and disk requirements. Add `--download` to fetch 
 | `pisa-sr` | Diffusion super-resolution prior with a separately configured CUDA Python environment. |
 | `texture-editor` | Quantized reference-editing model/runtime, selected through the skin solver. |
 | `marigold` | Optional material decomposition. |
+| `skin-depth` and `skin-depth-base` | Local depth-conditioned Skin Layers. Install both for the pinned setup and choose them in the Skin workspace. |
 
 See [skin reconstruction](workflows.md#skin-projection-repair-and-reconstruction) and [third-party notices](../THIRD_PARTY_NOTICES.md).
 

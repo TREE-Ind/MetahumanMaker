@@ -5,6 +5,19 @@ from pathlib import Path
 import sys
 
 
+def detector_image(mp, filename):
+    """Normalize WebP inputs because the native MediaPipe file loader lacks WebP."""
+    if Path(filename).suffix.casefold() != '.webp':
+        return mp.Image.create_from_file(filename)
+    import numpy as np
+    from PIL import Image, ImageOps
+    with Image.open(filename) as source:
+        image = ImageOps.exif_transpose(source).convert('RGB')
+        image.thumbnail((4096, 4096))
+        pixels = np.ascontiguousarray(image, dtype=np.uint8)
+    return mp.Image(image_format=mp.ImageFormat.SRGB, data=pixels)
+
+
 def detect(request):
     import mediapipe as mp
     from mediapipe.tasks import python
@@ -24,6 +37,10 @@ def detect(request):
             )
         )
         selected = [1, 4, 33, 133, 263, 362, 61, 291, 152, 10, 168, 17, 234, 454]
+        if request.get('face_indices') is not None:
+            selected=request['face_indices']
+            if not isinstance(selected,list) or not 3<=len(selected)<=120 or any(type(i) is not int or not 0<=i<478 for i in selected) or len(set(selected))!=len(selected):
+                raise ValueError('Supply unique, valid facial landmark indices')
     else:
         detector = vision.PoseLandmarker.create_from_options(
             vision.PoseLandmarkerOptions(
@@ -36,7 +53,7 @@ def detect(request):
     output = {}
     with detector:
         for role, filename in request["images"].items():
-            result = detector.detect(mp.Image.create_from_file(filename))
+            result = detector.detect(detector_image(mp, filename))
             faces = result.face_landmarks if kind == "FACE" else result.pose_landmarks
             if not faces:
                 raise ValueError(

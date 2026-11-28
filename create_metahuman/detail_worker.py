@@ -93,6 +93,7 @@ def main():
                             correspondence_report=correspondence_report,
                             steps=steps,
                             subdivision_type=target.get('subdivision_type','CATMULL_CLARK'),
+                            weld_seams=target.get('weld_seams', False),
                         )
                         target_cache[cache_key] = m.to_local(detail, world)
                     return target_cache[cache_key]

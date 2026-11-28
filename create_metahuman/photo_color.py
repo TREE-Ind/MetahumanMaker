@@ -275,6 +275,27 @@ def start(context, resolution, strength, match_skin=True, blend_neck=True, repai
         if body_image.source == 'TILED' or body_image.colorspace_settings.name != 'sRGB':
             raise ValueError('Tone matching needs a flat sRGB body albedo')
         skin_library.save_image_copy(body_image, folder / 'body.png')
+        # Native head/body textures need not share exposure or pigmentation.
+        # Calibrate the body from its own exposed hand skin instead of applying
+        # a potentially very large head-atlas gain to a different body atlas.
+        obj=f.body_result;mesh=obj.data;mesh.calc_loop_triangles()
+        groups={group.index for group in obj.vertex_groups
+                if group.name.rsplit(':',1)[-1].lower().startswith(('hand_','thumb_','index_','middle_','ring_','pinky_'))}
+        weights=np.asarray([sum(item.weight for item in vertex.groups if item.group in groups) for vertex in mesh.vertices])
+        triangles=np.asarray([triangle.vertices[:] for triangle in mesh.loop_triangles],dtype=np.int32)
+        eligible=np.all(weights[triangles]>.65,axis=1)
+        if np.count_nonzero(eligible)>=32:
+            loop_ids=np.asarray([triangle.loops[:] for triangle in mesh.loop_triangles],dtype=np.int32)
+            body_uv=np.empty(len(mesh.loops)*2,np.float32);mesh.uv_layers.active.data.foreach_get('uv',body_uv)
+            samples=body_uv.reshape(-1,2)[loop_ids[eligible]].mean(1)
+            atlas_uv=body_uv.reshape(-1,2)[loop_ids].copy()
+            # Native body UVs occupy tile 1002; its flat texture repeats that
+            # tile. Rasterization must use the tile-local coordinates.
+            atlas_uv-=np.floor(atlas_uv.mean(axis=1))[:,None,:]
+            np.savez_compressed(folder/'body-tone.npz',uv=samples,
+                triangles=triangles,surface_uv=atlas_uv,
+                points=skin_projection.surface(context,obj)[0],
+                confidence=np.clip((weights-.35)/.3,0,1).astype(np.float32))
         if blend_neck:
             try:
                 np.savez_compressed(folder / 'neck.npz', **neck_inputs(context, s.result, f.body_result))

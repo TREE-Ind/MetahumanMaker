@@ -1,0 +1,85 @@
+{
+  "schema": 1,
+  "destination": "models/texture-restoration/sd15-depth-base",
+  "reserve_gib": 4,
+  "assets": [
+    {
+      "file": "model_index.json",
+      "bytes": 541,
+      "source": "https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5/resolve/451f4fe16113bff5a5d2269ed5ad43b0592e9a14/model_index.json",
+      "git_sha1": "daf7e2e2dfc64fb437a2b44525667111b00cb9fc"
+    },
+    {
+      "file": "scheduler/scheduler_config.json",
+      "bytes": 308,
+      "source": "https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5/resolve/451f4fe16113bff5a5d2269ed5ad43b0592e9a14/scheduler/scheduler_config.json",
+      "git_sha1": "82d05b0e688d7ea94675678646c427907419346e"
+    },
+    {
+      "file": "text_encoder/config.json",
+      "bytes": 617,
+      "source": "https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5/resolve/451f4fe16113bff5a5d2269ed5ad43b0592e9a14/text_encoder/config.json",
+      "git_sha1": "4d3e873ab5086ad989f407abd50fdce66db8d657"
+    },
+    {
+      "file": "text_encoder/model.fp16.safetensors",
+      "bytes": 246144864,
+      "source": "https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5/resolve/451f4fe16113bff5a5d2269ed5ad43b0592e9a14/text_encoder/model.fp16.safetensors",
+      "sha256": "77795e2023adcf39bc29a884661950380bd093cf0750a966d473d1718dc9ef4e"
+    },
+    {
+      "file": "tokenizer/merges.txt",
+      "bytes": 524619,
+      "source": "https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5/resolve/451f4fe16113bff5a5d2269ed5ad43b0592e9a14/tokenizer/merges.txt",
+      "git_sha1": "76e821f1b6f0a9709293c3b6b51ed90980b3166b"
+    },
+    {
+      "file": "tokenizer/special_tokens_map.json",
+      "bytes": 472,
+      "source": "https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5/resolve/451f4fe16113bff5a5d2269ed5ad43b0592e9a14/tokenizer/special_tokens_map.json",
+      "git_sha1": "2c2130b544c0c5a72d5d00da071ba130a9800fb2"
+    },
+    {
+      "file": "tokenizer/tokenizer_config.json",
+      "bytes": 806,
+      "source": "https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5/resolve/451f4fe16113bff5a5d2269ed5ad43b0592e9a14/tokenizer/tokenizer_config.json",
+      "git_sha1": "5ba7bf706515bc60487ad0e1816b4929b82542d6"
+    },
+    {
+      "file": "tokenizer/vocab.json",
+      "bytes": 1059962,
+      "source": "https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5/resolve/451f4fe16113bff5a5d2269ed5ad43b0592e9a14/tokenizer/vocab.json",
+      "git_sha1": "469be27c5c010538f845f518c4f5e8574c78f7c8"
+    },
+    {
+      "file": "unet/config.json",
+      "bytes": 743,
+      "source": "https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5/resolve/451f4fe16113bff5a5d2269ed5ad43b0592e9a14/unet/config.json",
+      "git_sha1": "1a02ee8abc93e840ffbcb2d68b66ccbcb74b3ab3"
+    },
+    {
+      "file": "unet/diffusion_pytorch_model.fp16.safetensors",
+      "bytes": 1719125304,
+      "source": "https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5/resolve/451f4fe16113bff5a5d2269ed5ad43b0592e9a14/unet/diffusion_pytorch_model.fp16.safetensors",
+      "sha256": "c83908253f9a64d08c25fc90874c9c8aef9a329ce1ca5fb909d73b0c83d1ea21"
+    },
+    {
+      "file": "vae/config.json",
+      "bytes": 547,
+      "source": "https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5/resolve/451f4fe16113bff5a5d2269ed5ad43b0592e9a14/vae/config.json",
+      "git_sha1": "55d78924fee13e4220f24320127c5f16284e13b9"
+    },
+    {
+      "file": "vae/diffusion_pytorch_model.fp16.safetensors",
+      "bytes": 167335342,
+      "source": "https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5/resolve/451f4fe16113bff5a5d2269ed5ad43b0592e9a14/vae/diffusion_pytorch_model.fp16.safetensors",
+      "sha256": "4fbcf0ebe55a0984f5a5e00d8c4521d52359af7229bb4d81890039d2aa16dd7c"
+    }
+  ],
+  "manifest": {
+    "source_model": "stable-diffusion-v1-5/stable-diffusion-v1-5",
+    "revision": "451f4fe16113bff5a5d2269ed5ad43b0592e9a14",
+    "license": "CreativeML OpenRAIL M",
+    "model_card": "https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5"
+  }
+}

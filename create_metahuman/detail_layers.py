@@ -87,6 +87,7 @@ def bind(context, source, detail, reference, *, detail_topology=None):
     )
     detail["cm_detail_bound_steps"] = steps_for(detail)
     detail['cm_detail_bound_subdivision_type']=subdivision_type(detail)
+    detail['cm_detail_bound_weld_seams'] = bool(detail.get('cm_detail_weld_seams', False))
     attribute = detail.data.attributes.get(REFERENCE) or detail.data.attributes.new(
         REFERENCE, "FLOAT_VECTOR", "POINT"
     )
@@ -101,8 +102,20 @@ def bind(context, source, detail, reference, *, detail_topology=None):
         del detail['cm_head_update_pending']
 
 
+def shared_seam_surface(points, simple):
+    """Keep subdivision copies of the same physical edge together in vertex order."""
+    if simple.shape != points.shape:
+        raise ValueError('Simple and smooth subdivision must have matching vertices')
+    tolerance = max(float(np.linalg.norm(np.ptp(simple, axis=0))) * 5e-7, 1e-9)
+    _, families, count = np.unique(np.rint(simple / tolerance).astype(np.int64), axis=0,
+                                   return_inverse=True, return_counts=True)
+    joined = np.column_stack([np.bincount(families, weights=axis) / count for axis in points.T])
+    return joined[families]
+
+
 def surface(
-    context, source, level, *, target_mesh=None, local_positions=None, steps=None, subdivision_type='CATMULL_CLARK'
+    context, source, level, *, target_mesh=None, local_positions=None, steps=None,
+    subdivision_type='CATMULL_CLARK', weld_seams=False
 ):
     """Evaluate the pristine subdivision surface without changing selection or modes."""
     data = bpy.data.meshes.new("CM_DetailReference")
@@ -129,6 +142,7 @@ def surface(
         target_mesh=target_mesh,
         steps=steps,
         subdivision_type=subdivision_type,
+        weld_seams=weld_seams,
     )
 
 
@@ -143,8 +157,16 @@ def evaluate_surface(
     correspondence_report=None,
     steps=None,
     subdivision_type='CATMULL_CLARK',
+    weld_seams=False,
 ):
     """Evaluate and dispose an owned coarse mesh, including in a worker process."""
+    if weld_seams and subdivision_type == 'CATMULL_CLARK':
+        simple = evaluate_surface(context, data.copy(), matrix, level, target_mesh=target_mesh,
+                                  steps=steps, subdivision_type='SIMPLE')
+        points = evaluate_surface(context, data, matrix, level, expected_topology=expected_topology,
+                                  target_mesh=target_mesh, correspondence_report=correspondence_report,
+                                  steps=steps, subdivision_type=subdivision_type)
+        return shared_seam_surface(points, simple)
     probe = bpy.data.objects.new("CM_DetailReference", data)
     scene = bpy.data.scenes.new("CM_DetailReference")
     scene.collection.objects.link(probe)
@@ -274,6 +296,7 @@ def reference_for_update(context, source, detail):
         and detail.get("cm_detail_source_shape") == current
         and bound_steps == steps_for(detail)
         and detail.get('cm_detail_bound_subdivision_type','CATMULL_CLARK')==subdivision_type(detail)
+        and bool(detail.get('cm_detail_bound_weld_seams', False)) == bool(detail.get('cm_detail_weld_seams', False))
         and bound_matrix.shape == (16,)
         and np.array_equal(bound_matrix, np.asarray(detail.matrix_world).ravel())
     ):
@@ -295,15 +318,15 @@ def reference_for_update(context, source, detail):
     return reference
 
 
-def prepare(context, source, detail):
+def prepare(context, source, detail, *, transport_relief=True):
     reference = reference_for_update(context, source, detail)
     if reference is None:
         return None
     with feedback(context):
-        return _prepare_surface(context, source, detail, reference)
+        return _prepare_surface(context, source, detail, reference, transport_relief=transport_relief)
 
 
-def _prepare_surface(context, source, detail, reference):
+def _prepare_surface(context, source, detail, reference, *, transport_relief=True):
     from .detail_recovery import LegacyReference, resolve
 
     steps = steps_for(detail)
@@ -318,6 +341,7 @@ def _prepare_surface(context, source, detail, reference):
                     int(detail.get("cm_detail_level", 1)),
                     target_mesh=detail.data,
                     subdivision_type=subdivision_type(detail),
+                    weld_seams=bool(detail.get('cm_detail_weld_seams', False)),
                 ),
             )
 
@@ -332,18 +356,19 @@ def _prepare_surface(context, source, detail, reference):
             target_mesh=detail.data,
             steps=steps,
             subdivision_type=subdivision_type(detail),
+            weld_seams=bool(detail.get('cm_detail_weld_seams', False)),
         ),
     )
-    plan = plan_from_target(source, detail, reference, target)
+    plan = plan_from_target(source, detail, reference, target, transport_relief=transport_relief)
     plan["steps"] = steps
     return plan
 
 
-def plan_from_target(source, detail, reference, target):
+def plan_from_target(source, detail, reference, target, *, transport_relief=True):
     if target.shape != reference.shape:
         raise ValueError("Detail subdivision topology changed; the sculpt was retained")
     difference = target - reference
-    if np.max(np.abs(difference)) < 1e-7:
+    if not transport_relief or np.max(np.abs(difference)) < 1e-7:
         linear = None
     else:
         linear = transport(detail, reference, target)

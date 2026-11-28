@@ -33,6 +33,7 @@ def main():
             'template':list(pair.template.matrix_world.translation),
             'part':'BODY' if pair.template.parent==f.body_template else 'HEAD'})
     result={'status':'complete','pairs':pairs,'source_matrix':list(map(list,s.source.matrix_world)),
+        'photo_retopology_anchors':s.source.get('cm_photo_retopology_anchors',''),
         'face_warning':s.source.get('cm_face_landmarks_warning',''),
         'body_warning':s.source.get('cm_body_landmarks_warning','')}
     (folder/'result.json').write_text(json.dumps(result),encoding='utf-8')

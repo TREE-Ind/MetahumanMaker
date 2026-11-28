@@ -162,7 +162,11 @@ def update(request_path):
         if any(kind!='ROUGHNESS' for role,kind in imported):overrides.set_editor_property('enable_texture_overrides',True)
         if private_slots:
             overrides.set_editor_property('enable_material_overrides',True)
-            if not active:overrides.set_editor_property('inherit_ui_params_and_src_textures',True)
+            # A character may already have animated-map material overrides
+            # with UI inheritance disabled. Installing managed roughness must
+            # reconnect Creator's controls even in that existing-override case.
+            if not active or any('ROUGHNESS' in kinds for kinds in selected.values()):
+                overrides.set_editor_property('inherit_ui_params_and_src_textures',True)
         skin.set_editor_property('texture_material_overrides',overrides)
         committed=True;subsystem.commit_skin_settings(character,skin)
         character.set_editor_property('preview_material_type',unreal.MetaHumanCharacterSkinPreviewMaterial.EDITABLE)

@@ -11,6 +11,8 @@
 #include "DNAAssetUserData.h"
 #include "DNA.h"
 #include "DNAReader.h"
+#include "DNAUtils.h"
+#include "UObject/UnrealType.h"
 #include "Engine/SkeletalMesh.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -56,6 +58,24 @@ bool UCreateMHCharacterLibrary::RefreshSkinPreview(UObject* Object)
     if (!Character || !Subsystem || !Subsystem->IsObjectAddedForEditing(Character)) return false;
     Subsystem->UpdateCharacterPreviewMaterial(Character,Character->PreviewMaterialType);
     return true;
+}
+
+bool UCreateMHCharacterLibrary::CommitParametricBodyPreviewDNA(UObject* Object, const FString& BodyDNAFile)
+{
+    if (!IsInGameThread() || !GEditor || BodyDNAFile.IsEmpty()) return false;
+    auto* Character = Cast<UMetaHumanCharacter>(Object);
+    auto* Subsystem = GEditor->GetEditorSubsystem<UMetaHumanCharacterEditorSubsystem>();
+    const auto* FixedBodyType = FindFProperty<FBoolProperty>(UMetaHumanCharacter::StaticClass(), TEXT("bFixedBodyType"));
+    if (!Character || !Subsystem || !FixedBodyType || !Subsystem->IsObjectAddedForEditing(Character) ||
+        FixedBodyType->GetPropertyValue_InContainer(Character)) return false;
+    auto Reader = ReadDNAFromFile(BodyDNAFile, EDNADataLayer::All);
+    if (!Reader.IsValid() || !Reader->GetLODCount() || !Reader->GetMeshCount()) return false;
+    TArray<uint8> Expected;
+    SaveDNAToBuffer(Reader.Get(), EDNADataLayer::All, Expected);
+    if (Expected.IsEmpty()) return false;
+    Character->Modify();
+    Subsystem->CommitBodyDNA(Character, Reader.ToSharedRef(), /*bFixedBodyType=*/false);
+    return Character->GetBodyDNABuffer() == Expected && !FixedBodyType->GetPropertyValue_InContainer(Character);
 }
 
 FString UCreateMHCharacterLibrary::InspectCharacter(UObject* Object)

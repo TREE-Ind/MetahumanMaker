@@ -11,7 +11,7 @@ RUNTIME=runpy.run_path(str(ROOT/'create_metahuman/unreal_assembly.py'))
 GIB=RUNTIME['GIB']
 
 
-def action(editing,commits,physical=1,override=False,disks=None,rebuild=None,private=True,wardrobe_issues=None,missing_groom=False):
+def action(editing,commits,physical=1,override=False,disks=None,rebuild=None,private=True,wardrobe_issues=None,missing_groom=False,stale_body_source=False):
     calls={'initialized':0,'released':0,'native_api':0,'configured':0,'groom_verifications':0}
     class Character:
         def get_editor_property(self,key):return NS(get_editor_property=lambda _: 'AnimBP')
@@ -71,6 +71,12 @@ def action(editing,commits,physical=1,override=False,disks=None,rebuild=None,pri
         if name=='unreal_character.py':return {'inspect_character':lambda *a,**k:dict(status='complete',native_initializations=99,assembly={'ready':True})}
         if name=='unreal_assembly_textures.py':return {'configure':configure}
         if name in {'unreal_assembly_eyes.py','unreal_assembly_auxiliary.py'}:return {'preserve':lambda *a:{}}
+        if name=='unreal_body_review.py':
+            return {
+                'capture_creator_body':lambda *a: 'current body',
+                'render_points':lambda mesh,source_model=False: 'stale body' if source_model and stale_body_source else 'current body',
+                'compare':lambda expected,actual,**kwargs: {'matches':expected==actual},
+            }
         raise AssertionError('Unexpected external helper: '+name)
     function=RUNTIME['assemble'];globals_=function.__globals__
     options=dict(root='/Game/AssemblyMemoryFixture',name='Example',profile='CINEMATIC',allow_low_memory=override)
@@ -81,7 +87,7 @@ def action(editing,commits,physical=1,override=False,disks=None,rebuild=None,pri
         if missing_groom:raise RuntimeError('Selected groom missing from native output')
         return {'selected_grooms':0,'verified':[]}
     with patch.dict(sys.modules,{'unreal':unreal}),patch.dict(globals_,{
-            'budgets':budgets,'actor_meshes':lambda _: {},
+            'budgets':budgets,'actor_meshes':lambda _: {'Body':'/Game/AssemblyMemoryFixture/Example/Body'},
             'selected_grooms':lambda *args:dict(grooms=[],issues=wardrobe_issues or []),
             'verify_assembled_grooms':verify}),patch('runpy.run_path',side_effect=helper):
         report=function(character.get_path_name(),options)
@@ -126,6 +132,10 @@ def run():
     report,calls=action(True,[12],rebuild='stamp',missing_groom=True)
     assert calls['native_api']==1 and report['status']=='failed' and report['build']['state']=='FAILED',report
     cases.append(dict(case='native_success_marker_cannot_hide_missing_groom',status=report['status']))
+    report,calls=action(True,[12],rebuild='stamp',stale_body_source=True)
+    assert calls['native_api']==1 and report['status']=='failed' and report['build']['state']=='FAILED',report
+    assert report['build']['body_geometry']['matches'] and not report['build']['body_source_geometry']['matches'],report
+    cases.append(dict(case='render_match_cannot_hide_stale_body_source_geometry',status=report['status']))
     return dict(status='complete',scope='Offline assembly preflight, ownership and rebuild completion with a fake native API',cases=cases,actual_native_builds=0)
 
 

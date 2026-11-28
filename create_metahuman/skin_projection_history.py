@@ -22,10 +22,12 @@ def digest(path):
 
 def inputs(scene,obj,*,native=False,cache=None):
     cache={} if cache is None else cache;s,f=scene.cm_settings,scene.cm_features
+    from .textures import projection_source
+    source=projection_source(s,obj)
     with bpy.context.temp_override(scene=scene,view_layer=scene.view_layers[0]):
-        value=dict(uv=skin_projection.uv_layout_signature(obj),source_shader=map_provenance.shader_inputs(s.source,cache,surface=True,fast_images=True) if s.source else None,native=native)
+        value=dict(uv=skin_projection.uv_layout_signature(obj),source_shader=map_provenance.shader_inputs(source,cache,surface=True,fast_images=True) if source else None,native=native)
         if native:value['tone']=f.generated_skin_tone
-        else:value.update(target=map_provenance.mesh_digest(bpy.context,obj,cache),source=map_provenance.mesh_digest(bpy.context,s.source,cache),distance=s.bake_distance)
+        else:value.update(target=map_provenance.mesh_digest(bpy.context,obj,cache),source=map_provenance.mesh_digest(bpy.context,source,cache),distance=s.bake_distance)
     return hashlib.sha256(json.dumps(value,sort_keys=True).encode()).hexdigest()
 
 

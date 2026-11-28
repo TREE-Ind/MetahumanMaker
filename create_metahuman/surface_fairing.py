@@ -113,7 +113,7 @@ def harmonic_displacement(reference,goal,triangles,pinned):
 
 
 def fair(base,triangles,goal,confidence,pinned,lam,reference=None,retention=None,fairness_weights=None,
-         preserve_reference_differentials=False):
+         preserve_reference_differentials=False,edge_length_weighted=False):
     base=np.asarray(base,dtype=float);goal=np.asarray(goal,dtype=float);triangles=np.asarray(triangles,dtype=np.int64)
     confidence=np.asarray(confidence,dtype=float);pinned=np.asarray(pinned,dtype=bool)
     if base.shape!=goal.shape or base.ndim!=2 or base.shape[1]!=3 or confidence.shape!=(len(base),) or pinned.shape!=confidence.shape:
@@ -125,8 +125,13 @@ def fair(base,triangles,goal,confidence,pinned,lam,reference=None,retention=None
     target=physical(goal);weight=np.bincount(weld,weights=confidence)/counts
     fixed=np.zeros(n,bool);np.logical_or.at(fixed,weld,pinned)
     edges=np.unique(np.sort(weld[np.vstack((triangles[:,[0,1]],triangles[:,[1,2]],triangles[:,[2,0]]))],axis=1),axis=0);edges=edges[edges[:,0]!=edges[:,1]]
-    adjacency=sparse.coo_matrix((np.ones(len(edges)*2),(np.r_[edges[:,0],edges[:,1]],np.r_[edges[:,1],edges[:,0]])),shape=(n,n)).tocsr()
-    degree=np.asarray(adjacency.sum(1)).ravel();L=sparse.eye(n)-sparse.diags(1/np.maximum(degree,1))@adjacency
+    edge_weight=np.ones(len(edges))
+    if edge_length_weighted:
+        metric=physical(base);length=np.linalg.norm(metric[edges[:,0]]-metric[edges[:,1]],axis=1)
+        scale=float(np.linalg.norm(np.ptp(metric,axis=0)))
+        edge_weight=1/np.clip(length,max(scale*.0006,1e-9),max(scale*.0067,2e-9))
+    adjacency=sparse.coo_matrix((np.tile(edge_weight,2),(np.r_[edges[:,0],edges[:,1]],np.r_[edges[:,1],edges[:,0]])),shape=(n,n)).tocsr()
+    degree=np.asarray(adjacency.sum(1)).ravel();L=sparse.eye(n)-sparse.diags(1/np.maximum(degree,1e-12))@adjacency
     retention=(.03 if reference is not None else 1e-7) if retention is None else float(retention)
     if not np.isfinite(retention) or retention<=0:raise ValueError('Retention must be finite and positive')
     prior=target if reference is None else physical(reference)

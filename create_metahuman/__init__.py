@@ -990,31 +990,38 @@ def register():
         bpy.utils.register_class(cls)
     photo_fit_jobs.register()
     photo_review.register()
-    from . import skin_reconstruction
+    from . import skin_reconstruction, skin_layers
     skin_reconstruction.register()
+    skin_layers.register()
     from . import native_web_jobs
     native_web_jobs.register()
-    from . import native_face_review
+    from . import collar_fit, native_face_review, scan_fidelity_review
+    bpy.types.Scene.cm_collar_body_scan = bpy.props.PointerProperty(
+        name='Full-Body Scan', type=bpy.types.Object, poll=lambda _, obj: obj.type == 'MESH')
     native_face_review.register()
-    for cls in (*photo_fit_jobs.CLASSES, *photo_review.CLASSES, *photo_color.CLASSES, *eye_appearance.CLASSES):
+    for cls in (*photo_fit_jobs.CLASSES, *photo_review.CLASSES, *photo_color.CLASSES,
+                *eye_appearance.CLASSES, *scan_fidelity_review.CLASSES, *collar_fit.CLASSES):
         bpy.utils.register_class(cls)
 
 
 def unregister():
     from . import features, grooming, setup_paths, guided, workspace_layout, sculpt_parts, photo_fit_jobs, photo_review, photo_color, eye_appearance
 
-    from . import skin_reconstruction
-    from . import native_face_review
+    from . import skin_reconstruction, skin_layers
+    from . import collar_fit, native_face_review, scan_fidelity_review
     native_face_review.unregister()
     from . import reference_library
     reference_library.unregister()
     from . import native_web_jobs
     native_web_jobs.unregister()
+    skin_layers.unregister()
     skin_reconstruction.unregister()
     photo_review.unregister()
     photo_fit_jobs.unregister()
-    for cls in reversed((*photo_fit_jobs.CLASSES, *photo_review.CLASSES, *photo_color.CLASSES, *eye_appearance.CLASSES)):
+    for cls in reversed((*photo_fit_jobs.CLASSES, *photo_review.CLASSES, *photo_color.CLASSES,
+                        *eye_appearance.CLASSES, *scan_fidelity_review.CLASSES, *collar_fit.CLASSES)):
         bpy.utils.unregister_class(cls)
+    del bpy.types.Scene.cm_collar_body_scan
     sculpt_parts.unregister()
     for cls in reversed(sculpt_parts.CLASSES):
         bpy.utils.unregister_class(cls)

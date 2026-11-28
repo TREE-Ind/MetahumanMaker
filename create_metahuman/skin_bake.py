@@ -31,9 +31,9 @@ def preflight(context,s,f):
     character_project.preflight(context,s,f)
     if skin_reconstruction.running() or getattr(paint_session,'_SESSION',None):
         raise ValueError('Finish the current skin repair or paint session before source baking')
-    mesh_ops.check_mesh(s.source,'Texture source')
     for item in plan(s,f):
         obj=f.body_result if item['role']=='BODY' and s.part=='FULL_BODY' else s.result
+        mesh_ops.check_mesh(textures.projection_source(s,obj),item['role'].title()+' texture source')
         if not obj.data.uv_layers:raise ValueError('The selected skin part needs template UVs')
 
 
@@ -42,16 +42,18 @@ def signature(scene,items=None):
     cache={};items=plan(s,f) if items is None else items;folder=Path(bpy.path.abspath(s.project_dir))/'Maps'
     with bpy.context.temp_override(scene=scene,view_layer=scene.view_layers[0]):
         value={'plan':items,'size':f.skin_map_size,'distance':s.bake_distance,
-               'source':map_provenance.mesh_digest(bpy.context,s.source,cache),
-               'materials':map_provenance.shader_inputs(s.source,cache,surface=True,fast_images=True),'tone':f.generated_skin_tone,'parts':[]}
+               'tone':f.generated_skin_tone,'parts':[]}
         for item in items:
             obj=f.body_result if item['role']=='BODY' and s.part=='FULL_BODY' else s.result
+            source=textures.projection_source(s,obj)
             files={}
             for kind in ('ALBEDO','NORMAL','ROUGHNESS'):
                 path=folder/(item['prefix']+'_'+kind+'.png')
                 if path.is_file():
                     with path.open('rb') as stream:files[kind]=hashlib.file_digest(stream,'sha256').hexdigest()
             value['parts'].append({'mesh':map_provenance.mesh_digest(bpy.context,obj,cache),
+                'source':map_provenance.mesh_digest(bpy.context,source,cache),
+                'materials':map_provenance.shader_inputs(source,cache,surface=True,fast_images=True),
                 'uv':skin_projection.uv_layout_signature(obj),'files':files})
     return hashlib.sha256(json.dumps(value,sort_keys=True).encode()).hexdigest()
 

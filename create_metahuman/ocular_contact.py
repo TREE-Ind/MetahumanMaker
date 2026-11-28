@@ -5,9 +5,11 @@ from scipy.optimize import minimize,LinearConstraint,Bounds
 from scipy.spatial import Delaunay
 
 
-def constrain_hidden_globe(eye,triangles,head,head_triangles,hull,width):
+def constrain_hidden_globe(eye,triangles,head,head_triangles,hull,width,*,maximum_depth_mm=None):
     from .ocular_surface import FrontSurface
     eye=np.asarray(eye,dtype=float);triangles=np.asarray(triangles,dtype=np.int64)
+    bound=.1 if maximum_depth_mm is None else float(maximum_depth_mm)/(1000*width)
+    if not 0<bound<=.2:raise ValueError('Use a positive globe depth bound no larger than twenty percent of aperture width')
     corners=eye[triangles];xz=corners[:,:,[0,2]]
     area=(xz[:,1,0]-xz[:,0,0])*(xz[:,2,1]-xz[:,0,1])-(xz[:,1,1]-xz[:,0,1])*(xz[:,2,0]-xz[:,0,0])
     front=triangles[area>width*width*1e-12]
@@ -44,9 +46,9 @@ def constrain_hidden_globe(eye,triangles,head,head_triangles,hull,width):
         adj=sparse.coo_matrix((np.ones(len(local)*2),(np.r_[local[:,0],local[:,1]],np.r_[local[:,1],local[:,0]])),shape=(n,n)).tocsr()
         lap=sparse.diags(np.asarray(adj.sum(1)).ravel())-adj;Q=(sparse.eye(n)+.1*(lap.T@lap)).toarray()
         result=minimize(lambda d:.5*float(d@Q@d),np.zeros(n),jac=lambda d:Q@d,
-            method='SLSQP',bounds=Bounds(0.,.1),constraints=LinearConstraint(A,rhs,np.inf),
+            method='SLSQP',bounds=Bounds(0.,bound),constraints=LinearConstraint(A,rhs,np.inf),
             options=dict(maxiter=100,ftol=1e-12))
-        if not result.success or np.min(A@result.x-rhs)<-1e-8:raise ValueError('Could not clear the hidden globe within its bounded depth correction')
+        if not result.success or np.min(A@result.x-rhs)<-1e-8:raise ValueError('Could not clear the hidden globe within its bounded depth correction (required '+str(float(rhs.max()*width*1000))+' mm, bound '+str(float(width*bound*1000))+' mm)')
         output[active,1]+=result.x*width;maximum=float(result.x.max()*width);iterations=int(result.nit)
     actual=np.einsum('ij,ij->i',output[faces,1],weights)
     remaining=int(np.sum(actual<skin+clearance-width*1e-8))

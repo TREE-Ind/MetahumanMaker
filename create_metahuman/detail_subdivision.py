@@ -129,6 +129,13 @@ def build(context, folder, target, plan, values, steps):
     modifier.levels = 1
     stage("apply subdivision")
     bpy.ops.object.modifier_apply(modifier=modifier.name)
+    weld_seams = target.get('weld_seams', False) and target.get('subdivision_type') == 'CATMULL_CLARK'
+    if weld_seams:
+        simple = dl.surface(context, obj, 1, target_mesh=result.data,
+                            local_positions=m.to_local(obj, visible), subdivision_type='SIMPLE')
+        joined = dl.shared_seam_surface(m.coordinates(result), simple)
+        result.data.vertices.foreach_set('co', m.to_local(result, joined).ravel())
+        result.data.update()
     result.shape_key_add(name="Basis")
     result.shape_key_add(name="Scan Detail").value = 1
     from .detail_worker import mesh
@@ -138,7 +145,7 @@ def build(context, folder, target, plan, values, steps):
         name in values and np.any(values[name] != 0)
         for name in ("crease_edge", "crease_vert")
     )
-    if not creased:
+    if not creased and not weld_seams:
         # The accepted neutral at the old level has already been established.
         # Factor out that prefix of the modifier history. Recreate its topology
         # without artist UV/mask/crease fields, then apply the same final step.
@@ -168,6 +175,7 @@ def build(context, folder, target, plan, values, steps):
             target_mesh=result.data,
             steps=steps + [1],
             subdivision_type=target.get('subdivision_type','CATMULL_CLARK'),
+            weld_seams=weld_seams,
         )
         reference_strategy = "accepted-source-history"
     reference = m.to_local(result, reference)

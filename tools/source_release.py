@@ -31,7 +31,7 @@ PUBLIC_FILES = (
     '.github/ISSUE_TEMPLATE/bug_report.yml', '.github/ISSUE_TEMPLATE/feature_request.yml',
     '.github/ISSUE_TEMPLATE/config.yml', '.github/pull_request_template.md',
     'docs/quickstart.md', 'docs/release-notes.md', 'tests/release_source.py',
-    'docs/installation.md', 'docs/workflows.md', 'docs/agents.md', 'docs/troubleshooting.md',
+    'docs/installation.md', 'docs/workflows.md', 'docs/photo-precision.md', 'docs/agents.md', 'docs/troubleshooting.md',
     'docs/known-issues.md', 'docs/development.md', 'docs/releasing.md', 'docs/launch.md', 'docs/media/README.md',
 )
 MEDIA_FILES = ('hero.jpg','blender-workflow.jpg','agent-workflow.gif',
@@ -101,9 +101,11 @@ def inventory(root):
     add(root/'tests/photo_multiview.py')
     add(root/'tests/photo_eyes.py')
     add(root/'tests/photo_visibility.py')
+    add(root/'tests/photo_precision.py')
+    add(root/'tests/photo_wrap_conditioning.py')
     add(root/'tests/groom_group_mapping.py')
     add(root/'tests/groom_lod_warp.py')
-    for name in ('marigold','texture-editor','pisa-sr'):add(root/'release/models'/(name+'.json'))
+    for name in ('marigold','texture-editor','pisa-sr','skin-depth','skin-depth-base'):add(root/'release/models'/(name+'.json'))
     for name in TOOLS:add(root/'tools'/name)
     plugin=root/'plugins/CreateMetaHumanBridge'
     add(plugin/'CreateMetaHumanBridge.uplugin')

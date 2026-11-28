@@ -114,6 +114,7 @@ def conform(context):
             result['cm_role']='RESULT';result['cm_part']='BODY' if role=='body' else 'HEAD';result['cm_template_topology']=m.topology(reference);result['cm_native_return']=json.dumps(report)
             from .guided import signature
             result['cm_source_signature']=signature(s.source);result['cm_template_signature']=signature(reference)
+            result['cm_wrap_source']=s.source
             if role=='body':result['cm_body_source']='SCAN'
             actual=m.evaluated_coordinates(context,result)
             if np.max(np.linalg.norm(actual-plan['coordinates'],axis=1))>max(np.linalg.norm(np.ptp(actual,axis=0))*2e-6,1e-7):raise ValueError('Native result storage lost source positions')

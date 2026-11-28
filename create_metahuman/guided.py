@@ -111,6 +111,27 @@ def load_body(context, s, f):
     s.status = "Body loaded and aligned. Attach Head to Body to close the neck seam."
 
 
+def replace_library_body(context,s,f):
+    """Replace the body while retaining the face and the preceding body for recovery."""
+    if not f.body_result:raise ValueError('Load a body before replacing it')
+    if f.body_editing or f.full_sculpt or f.restore_editing or f.expression_active:
+        raise ValueError('Finish the active edit and return to Neutral before replacing the body')
+    previous=(f.body_result,f.body_template,f.head_result,s.part)
+    before=set(bpy.data.objects)
+    try:
+        f.body_result=None
+        load_body(context,s,f)
+        from . import workflow
+        workflow.attach_neck(context,s,f)
+        previous[0].hide_set(True);previous[0].hide_render=True
+        f.body_result['cm_replaced_body']=previous[0]
+        s.status='Regular library body loaded; previous body retained. Fit clothing to this body instead of wrapping skin onto clothing.'
+    except BaseException:
+        f.body_result,f.body_template,f.head_result,s.part=previous
+        for obj in set(bpy.data.objects)-before:bpy.data.objects.remove(obj,do_unlink=True)
+        raise
+
+
 def start_character(context, s, f):
     from . import character_project
     character_project.start(context, s, f, _start_character)
@@ -577,8 +598,19 @@ def check_delivery(context, s, f):
             and keys.key_blocks["Expression Check"].value
         ):
             problems.append("Return the expression preview to Neutral.")
+        wrap_source=obj.get('cm_wrap_source',s.source)
+        # Older full-body projects recorded only a hash. After a photo head
+        # update the accepted body still belongs to its original scan. Resolve
+        # that scan only through an exact signature match, without rewriting
+        # the stored proof or accepting a changed source.
+        if (not obj.get('cm_wrap_source') and expected_part=='BODY' and s.source
+                and s.source.get('cm_gnm') and obj.get('cm_source_signature')):
+            matches=[candidate for candidate in context.scene.objects
+                     if candidate.type=='MESH' and candidate.get('cm_source_file')
+                     and signature(candidate)==obj['cm_source_signature']]
+            if len(matches)==1:wrap_source=matches[0]
         if obj.get("cm_source_signature") and (
-            not s.source or obj["cm_source_signature"] != signature(s.source)
+            not wrap_source or obj["cm_source_signature"] != signature(wrap_source)
         ):
             problems.append(
                 "Source changed since wrapping; wrap again before delivery."
@@ -660,6 +692,8 @@ class CM_OT_guided(bpy.types.Operator):
                 start_character(context, s, f)
             elif self.action == "LOAD_BODY":
                 load_body(context, s, f)
+            elif self.action == 'REPLACE_LIBRARY_BODY':
+                replace_library_body(context,s,f)
             elif self.action == "ATTACH_BODY":
                 from .workflow import attach_neck
 
@@ -1010,6 +1044,10 @@ def draw(layout, context):
             photo = box.box()
             photo.label(text='Photo to Starting Shape')
             photo.operator('cm.fit_photo', text='Fit Starting Face from Photo', icon='IMAGE_DATA')
+            photo.prop(f,'photo_fit_precision')
+            if f.photo_fit_precision:
+                photo.prop(f,'photo_fit_scalp_outline')
+                if f.generated_head:photo.prop(f,'photo_mesh_depth_source')
             text(photo, 'Use a near-frontal neutral photo. Fits starting geometry; skin and hair are separate.')
             if f.photo_fit_status:
                 text(photo, f.photo_fit_status)
@@ -1193,7 +1231,42 @@ def draw(layout, context):
             row.operator("cm.guided", text="Result").action = "VIEW_RESULT"
             if s.part == "FULL_BODY":
                 row.operator("cm.guided", text="Body").action = "VIEW_BODY"
+                if f.body_result and f.eye_left and f.eye_right:
+                    header, collar = layout.panel('cm_two_source_collar', default_closed=True)
+                    header.label(text='Head and Body Scan Fit')
+                    if collar:
+                        collar.prop(context.scene, 'cm_collar_body_scan')
+                        actions = collar.column(align=True)
+                        actions.enabled = (context.mode == 'OBJECT' and not f.expression_active and
+                                           bool(context.scene.cm_collar_body_scan or context.scene.get('cm_body_reference')))
+                        actions.operator('cm.fit_two_source_collar', icon='MOD_SMOOTH')
+                        actions.operator('cm.fit_two_source_collar', text='Audit Body Fit', icon='VIEWZOOM').mode = 'AUDIT'
+                        actions.operator('cm.fit_two_source_collar', text='Refine Under-Chin Transition').mode = 'THROAT'
+                        actions.operator('cm.fit_two_source_collar', text='Refine Traps and Under-Jaw').mode = 'CONTINUITY'
+                        actions.operator('cm.fit_two_source_collar', text='Fit Head and Neck Profile').mode = 'PROFILE'
+                        actions.operator('cm.fit_two_source_collar', text='Refine Temple and Side Neck').mode = 'PROFILE_SIDES'
+                        actions.operator('cm.fit_two_source_collar', text='Transfer Neck Scan Relief').mode = 'NECK_RELIEF'
+                        actions.operator('cm.fit_two_source_collar', text='Fit Neck Shape from Detailed Scan').mode = 'NECK_FORM'
+                        actions.operator('cm.fit_two_source_collar', text='Match Neck Anatomy to Scan').mode = 'NECK_ANATOMY'
+                        actions.operator('cm.fit_two_source_collar', text='Blend Scanned Neck into Shoulders').mode = 'NECK_TRANSITION'
+                        actions.operator('cm.fit_two_source_collar', text='Match Traps and Neck to Scans').mode = 'TRAPEZIUS'
+                        actions.operator('cm.fit_two_source_collar', text='Refine Collarbones and Neck').mode = 'COLLAR_LANDMARKS'
+                        actions.operator('cm.fit_two_source_collar', text='Refine Under-Chin from Both Scans').mode = 'PROFILE_THROAT'
+                        actions.operator('cm.fit_two_source_collar', text='Polish Sides of Neck').mode = 'LATERAL'
+                        actions.operator('cm.fit_two_source_collar', text='Refine Chin and Jawline').mode = 'MANDIBLE'
+                        actions.operator('cm.fit_two_source_collar', text='Match Detailed Jaw Contour').mode = 'JAW_CONTOUR'
+                        actions.operator('cm.fit_two_source_collar', text='Polish Rear Jaw Corners').mode = 'JAW_CORNERS'
+                        actions.operator('cm.fit_two_source_collar', text='Refine Jawline and Underside').mode = 'JAW_SURFACE'
+                        actions.operator('cm.fit_two_source_collar', text='Refine Jaw-Open Preview').mode = 'JAW_REVIEW'
+                        actions.operator('cm.fit_two_source_collar', text='Fit Hands at Wrists').mode = 'HANDS'
+                        actions.operator('cm.fit_two_source_collar', text='Fit Feet at Ankles').mode = 'FEET'
             if s.part!='BODY' and s.source:
+                if f.eye_left and f.eye_right:
+                    row = layout.row()
+                    row.enabled = context.mode == 'OBJECT' and not f.expression_active
+                    row.operator('cm.inspect_scan_fidelity', icon='VIEWZOOM')
+                    if bpy.ops.cm.refine_scan_fidelity.poll():
+                        layout.operator('cm.refine_scan_fidelity', icon='MOD_SMOOTH')
                 from . import eye_fit_jobs
                 row=layout.row()
                 if eye_fit_jobs.running():row.operator('cm.cancel_source_eyes',text='Cancel Surface Fit',icon='CANCEL')
@@ -1300,6 +1373,7 @@ def draw(layout, context):
             from . import character_skin
             character_skin.draw(layout.box(), context)
             layout.prop(f, "texture_part", expand=True)
+            layout.prop(f, 'body_texture_policy')
         source_textured = s.source and any(
             mat
             and mat.use_nodes
@@ -1356,6 +1430,8 @@ def draw(layout, context):
         surface_heal.draw(layout,context)
         from . import skin_reconstruction
         skin_reconstruction.draw(layout,context)
+        from . import skin_layers
+        skin_layers.draw(layout,context)
         from . import skin_bake_layers_ui
         skin_bake_layers_ui.draw(layout,context)
     elif stage == "DETAIL":

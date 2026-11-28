@@ -9,9 +9,6 @@
 #include "Misc/FileHelper.h"
 #include "Misc/PackageName.h"
 #include "Misc/SecureHash.h"
-#include "Modules/ModuleManager.h"
-
-IMPLEMENT_MODULE(FDefaultModuleImpl, CreateMetaHumanBridge)
 
 static TArray<TSharedPtr<FJsonValue>> VectorJSON(const FVector3f& V)
 {

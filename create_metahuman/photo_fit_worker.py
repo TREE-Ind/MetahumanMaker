@@ -44,6 +44,9 @@ def run(request, folder):
     target = pixels[list(MEDIAPIPE_68)]
     target = (target - [width / 2, height / 2]) * [1, -1] / max(width, height)
     views = [dict(name='Primary', target=target.tolist(), generated=False)]
+    if request.get('precision') and request.get('scalp_outline'):
+        from photo_precision_core import scalp_observation
+        views[0]['scalp']=scalp_observation(np.asarray(image),pixels)
     review_views = []
     supporting = request.get('supporting_photos', [])
     if supporting:
@@ -66,6 +69,8 @@ def run(request, folder):
                     raise ValueError(entry['name'] + ': use a close neutral, closed-mouth view')
                 observed = (points[list(MEDIAPIPE_68)] - [sw / 2, sh / 2]) * [1, -1] / max(sw, sh)
                 views.append(dict(name=entry['name'], target=observed.tolist(), generated=entry['generated']))
+                if request.get('precision') and request.get('scalp_outline'):
+                    views[-1]['scalp']=scalp_observation(np.asarray(photo),points)
                 review_views.append(dict(slot=entry.get('slot'), name=entry['name'],
                                          reference_sha256=hashlib.sha256((folder / entry['file']).read_bytes()).hexdigest(),
                                          width=sw, height=sh))
@@ -78,6 +83,13 @@ def run(request, folder):
         else:
             result = fit(model['template_vertex_positions'], model['vertex_identity_basis'],
                          np.loadtxt(models / 'head_sparse_68.txt'), target, request.get('initial'))
+        if request.get('precision'):
+            from photo_precision_core import refine
+            prior=None
+            if request.get('mesh_depth_prior'):
+                with np.load(folder/request['mesh_depth_prior'],allow_pickle=False) as data:prior={key:data[key] for key in data.files}
+            names=list(map(str,model['vertex_group_names']));skin=model['vertex_groups'][names.index('skin')]>.5
+            result=refine(model['template_vertex_positions'],model['vertex_identity_basis'],np.loadtxt(models/'head_sparse_68.txt'),views,result,skin=skin,mesh_prior=prior)
     for record, reference in zip(result.get('views', [])[1:], review_views):
         record.update(reference)
     result.update(width=width, height=height, seconds=time.perf_counter() - start,

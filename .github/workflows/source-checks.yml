@@ -28,6 +28,8 @@ jobs:
       - run: python tests/photo_multiview.py
       - run: python tests/photo_eyes.py
       - run: python tests/photo_visibility.py
+      - run: python tests/photo_precision.py
+      - run: python tests/photo_wrap_conditioning.py
       - run: python tests/groom_group_mapping.py
       - run: python tests/groom_lod_warp.py
       - run: python tools/source_release.py --archive

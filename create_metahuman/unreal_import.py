@@ -50,6 +50,54 @@ def audit_head_conform(character, vertices, output_file):
     return result
 
 
+def audit_body_conform(character, vertices, output_folder):
+    """Measure evaluated body DNA, rather than the preview's imported mesh.
+
+    Native body editing can leave imported/reference buffers unchanged. Export
+    the current body state locally and compare its LOD0 physical positions.
+    Canonical Blender UV copies may share a single native physical vertex.
+    """
+    import unreal
+    folder=Path(output_folder);folder.mkdir(parents=True,exist_ok=False)
+    options=unreal.MetaHumanDNAExportParams()
+    options.set_editor_property('project_path','')
+    options.set_editor_property('external_path',str(folder))
+    options.set_editor_property('dna_head',False);options.set_editor_property('dna_body',True)
+    unreal.MetaHumanCharacterExportBlueprintLibrary.export_dna(character,options)
+    files=list(folder.glob('*.dna'))
+    if len(files)!=1:raise RuntimeError('Could not export the evaluated native body DNA')
+    reference=folder/'reference.json'
+    if not unreal.CreateMHCalibrationLibrary.export_calibration_reference(str(files[0]),str(reference)):
+        raise RuntimeError('Could not measure evaluated native body geometry')
+    data=json.loads(reference.read_text(encoding='utf-8-sig'))
+    if data.get('coordinate_system')!={'x':'Left','y':'Up','z':'Front'}:
+        raise ValueError('Unsupported native body DNA coordinate frame')
+    mesh=next((part for part in data['meshes'] if part['name']=='body_lod0_mesh'),None)
+    if not mesh or not vertices:raise ValueError('Native body audit needs complete LOD0 positions')
+    binary=(folder/mesh['positions_file']).resolve()
+    if binary.parent!=folder.resolve():raise ValueError('Invalid body geometry snapshot path')
+    raw=binary.read_bytes()
+    if len(raw)!=mesh['vertex_count']*12:raise ValueError('Incomplete body geometry snapshot')
+    scale=max(abs(v) for point in vertices for v in point)
+    tolerance=max(1e-5,math.ldexp(1.,math.frexp(scale)[1]-24)*32.)
+    cells={}
+    for x,y,z in struct.iter_unpack('<fff',raw):
+        point=(x,z,y);key=tuple(math.floor(v/tolerance) for v in point)
+        cells.setdefault(key,[]).append(point)
+    import itertools
+    errors=[]
+    for point in vertices:
+        if len(point)!=3 or not all(math.isfinite(v) for v in point):raise ValueError('Invalid submitted body vertex')
+        key=tuple(math.floor(v/tolerance) for v in point);best=float('inf')
+        for offset in itertools.product((-1,0,1),repeat=3):
+            for actual in cells.get(tuple(a+b for a,b in zip(key,offset)),[]):best=min(best,math.dist(point,actual))
+        errors.append(best)
+    maximum=max(errors)
+    return dict(geometry_preservation_checked=True,source='EVALUATED_BODY_DNA',within_native_precision=maximum<=tolerance,
+                submitted_vertices=len(vertices),physical_vertices=mesh['vertex_count'],max_mm=maximum*10,
+                tolerance_mm=tolerance*10,snapshot=str(reference))
+
+
 IRIS_OPTION_FIELDS = {
     'primary_color_hue': ('primary_color_u', 0., 1.),
     'secondary_color_hue': ('secondary_color_u', 0., 1.),
@@ -546,6 +594,9 @@ def import_bundle(manifest_path):
                     actual = character.get_editor_property('skin_settings').get_editor_property('skin')
                     report['native_skin'] = {key: actual.get_editor_property(key) for key in
                         ('u', 'v', 'face_texture_index', 'body_texture_index', 'show_top_underwear')}
+                if any(Path(path).stem.endswith('_ALBEDO') for path in sets.get('BODY',[])):
+                    import runpy
+                    report['body_appearance']=runpy.run_path(str(root/'unreal_roughness.py'))['source_body_appearance'](character,enabled=manifest.get('body_texture_policy','SOURCE')=='SOURCE')
                 report['assembly'] = {
                     'ready': bool(subsystem.can_build_meta_human(character, False)),
                     'has_texture_sources': bool(character.has_high_resolution_textures),

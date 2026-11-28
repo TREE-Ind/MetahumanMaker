@@ -48,6 +48,49 @@ bpy.ops.cm.import_mesh(
 
 Choose head/full-body scope to match the reference and review alignment before wrapping. An import operator succeeding does not establish likeness or fit quality.
 
+### Fit an independently sourced head and body
+
+Keep the aligned detailed head in the source role and choose a separate aligned full-body scan under **Refine → Head and Body Scan Fit**. The tool uses the accepted native head and body, the fitted eyes, and the full-body scan. Read the report from the Blender Text datablock after each call.
+
+```python
+import bpy, json
+
+bpy.ops.cm.fit_two_source_collar(mode='AUDIT', body_scan='Aligned Body Scan')
+report = json.loads(bpy.data.texts['Two Source Fit Report'].as_string())
+```
+
+Use `PREVIEW` to evaluate a collar candidate, `FIT` to apply a verified collar fit, and `HANDS` or `FEET` to fit the extremities. Use `THROAT` for a localized under-chin correction against the body scan when the collar already meets but the visible transition still folds. Track `accepted` and `applied` separately. The worker report contains measured candidates and the native receipt records the seam check and any local backtracking performed when applying the result.
+
+Use `CONTINUITY` when the rear neck, traps or under-jaw still show a ridge after the native collar meets. The operator fits the connected geometry to the full-body scan, reports scan error and the normal angle across the rear seam, and aligns the subdivided head boundary with the body rim. The dense scan layer defers to the full-body scan through the collar.
+
+Use `LATERAL` for folds below the ears after the collar fit. The solver compares neck widths against lateral scan sections and holds the native collar rim fixed. Use `JAW_REVIEW` after the neutral fit to refine the single jaw-open pose in Blender Expression Check. That correction is bound to the fitted neutral head and applies only to the preview. Review from both profiles and return to Neutral before delivery.
+
+Use `MANDIBLE` to refine the chin and jawline from the aligned detailed head scan. The operator measures the underside at fixed scan stations and checks the transition against the full-body scan. It preserves the native collar rim and carries the existing sculpt detail with the change. Recheck the neutral sculpt from both profiles before refreshing `JAW_REVIEW`.
+
+Use `JAW_CONTOUR` with an editable projected sculpt to match the visible lower jaw edge and side planes. The operator measures the point where the jaw turns into the underside, fits the native and dense surfaces, and backs out new dense-skin contacts. Review the saved result from the front, both profiles and the back before updating the rig.
+
+Follow with `JAW_CORNERS` for residual ridges on the side of the jaw. This pass measures each side of the detailed scan at fixed stations and keeps the fitted jaw height and throat in place.
+
+Use `JAW_SURFACE` for a localized pass along the jawline and underside. It uses the detailed scan for the native jaw and reduces excessive dense-sculpt offsets using the matching subdivision as a guide. The ears, upper face, and collar attachment stay pinned.
+
+Use `PROFILE` to fit the back of the skull and the upper neck when the aligned scans disagree there. This pass measures the skull against the detailed head, follows the full-body scan into the shoulders, and uses the front neck below the jaw turn to check the transition. It preserves the native collar rim.
+
+Use `PROFILE_THROAT` for a smaller follow-up below the jaw turn once the skull and neck profile is seated. The pass uses the same two scans and checks the wider profile before accepting the local adjustment.
+
+Use `PROFILE_SIDES` to refine the side planes of the neck and heal a sharp temple crease. It registers the side scans to the current rear neck profile, fits widths at fixed stations, and can rebuild a narrow temporal strip from the native rest surface. The report includes the measured profile residuals, the crease curvature, and the collision check.
+
+Use `NECK_RELIEF` with an editable projected sculpt after the neck profile fits. It transfers measured surface relief from the detailed head and body scans to the native mesh and dense sculpt through a shared neck chart. The native collar stays pinned, and the report checks both surfaces for coverage and new intersections.
+
+Use `NECK_FORM` when the larger neck shape still differs from the detailed head. It fits the exposed neck to the detailed scan and uses a shared deformation through the upper torso to keep the collar connected. The report gives the measured fit and the maximum movement on the body side of that transition.
+
+Use `NECK_ANATOMY` to match the exposed neck to the aligned detailed scan on both the native head and dense sculpt. The fit uses surface positions and normals to recover the throat and muscle contours, with the neck and collar fitted together. The report gives the source distance on both surfaces and the maximum collar movement.
+
+Use `NECK_TRANSITION` to continue the detailed head scan into the aligned body scan across the neck, clavicles, and upper traps. It fits the shared cross sections and smooths the attachment on the native mesh before transferring its motion to the dense sculpt. The report includes cross-section error and the rear seam angle.
+
+Use `TRAPEZIUS` to fit the broader shoulder rise and preserve its alignment with the nape and throat. The solver measures shoulder height from above and samples the nape and throat at fixed heights. The detailed scan guides the inner traps, with support from the full-body scan toward the back and outer shoulders.
+
+Use `COLLAR_LANDMARKS` to restore the clavicle and shoulder-cap geometry from the aligned full-body scan and refine the neck surface against the detailed head scan. It checks fit in both regions, preserves the head and body attachment, and carries the accepted deformation into the dense sculpt. In the collar region it reduces old projected relief that would otherwise obscure the new fit.
+
 ### Make an anatomical body change
 
 Start in a project with an accepted body, configured bridge and installed native body data:
@@ -87,6 +130,52 @@ bpy.ops.cm.save_project()
 Do not block Blender's main thread with sleep/poll loops. Let its timers update and make later bridge calls. Preview first, inspect, then apply or use the UI's Cancel; do not bypass the active session by editing saved native state blobs.
 
 ## Delivery readiness and native actions
+
+For separate body and detailed-head references, retain both imported meshes.
+Fit and align their anatomical frames before combining explicitly selected
+reference surfaces; exclude the body's placeholder face from the final skin
+projection. Review the ears, rear skull, neck transition and digits in profile
+as well as from the front. A successful topology check does not establish a
+clean silhouette or complete texture coverage.
+
+The native anatomy helpers offer explicit fallbacks when scan projection folds
+an ear root or damages digits. These restore native anatomy, so review their
+likeness against the source rather than treating them as exact scan recovery:
+
+```python
+from create_metahuman import native_feature_restore, restore_brush
+
+# World-space centers measured on the aligned source, one per side.
+native_feature_restore.restore_ear_patch(bpy.context, measured_ear_centers)
+native_feature_restore.restore_extremity_anatomy(bpy.context, hands=True, feet=True)
+
+# An inspected source outlier may need a larger correspondence search.
+# Displacements remain capped at 0.5 mm per iteration.
+session = restore_brush.RestoreSession(bpy.context, mode='SURFACE')
+try:
+    session.begin_stroke()
+    session.polish_region(inspected_centers, radius=.06, iterations=60,
+                          source_adherence=1., max_source_distance=.04)
+    session.finish(True)
+except BaseException:
+    session.finish(False)
+    raise
+```
+
+Refresh affected source skin, normal/cavity and expression-color maps after
+accepting geometry repairs, then repeat the delivery checks below.
+
+For a registered body scan whose frontal pose already matches, the same module
+provides `fit_limb_depth(context, source_points)` and
+`align_hand_axes(context, source_points)`. These retain native digit shapes while
+measuring limb depth and finger direction from the scan. Inspect the profile;
+frontal agreement alone cannot establish hand pose. Ambiguous source hand axes
+and corrections outside the requested bounds are refused.
+
+`skin_projection.repair` accepts an explicit `uv_origin` for a nonzero UV tile
+(for example `(1, 0)` for a body atlas in tile 1002), plus an optional bounded
+`max_distance`. Supply a verified miss mask and inspect distant correspondences
+before enlarging that range. Ordinary callers retain the original local range.
 
 ```python
 import bpy
@@ -156,7 +245,57 @@ For photo sources, add supporting views with `bpy.ops.cm.add_supporting_photo(fi
 
 For operator definitions, begin with [guided workflow](../create_metahuman/guided.py), [native body jobs](../create_metahuman/native_body.py), [Unreal jobs](../create_metahuman/unreal_jobs.py) and [native groom review](../create_metahuman/unreal_groom_revision.py). These are Python interfaces, not a promise that every experimental helper has a polished artist workflow.
 
+For supplied body textures, keep `cm_features.body_texture_policy='SOURCE'` unless the artist requests native clothing layers. This disables Creator's default top/underwear masks while retaining clothing already painted into the source atlas. For a separately sourced head, verify the physical shared boundary before editing geometry. `skin_join.reference(context, return_mask=True)` prepares a body-atlas-guided head collar reference and a protected face/ear mask for Smart Paint. Inspect it before applying. `skin_join.clear_collar_projection(context, mask)` is an explicit cleanup for false bust-cut edges in head normal/cavity maps; it attenuates collar detail, so use it only where that detail is invalid. Retain map provenance and inspect front/profile/back after updating the existing native Character. Both operations preserve body maps and mesh positions.
+
+For separate detailed-head and body meshes, head scale alignment alone does not establish a correct join. After reviewing placement, use `body_surface_join.fit(context, body_source, neck_top=..., torso_bottom=..., torso_half_width=...)` with an upright aligned full-body reference and explicit collar bounds. It solves head and torso together against the actual source triangles, treating UV duplicates and the shared 92-point boundary as coupled physical vertices. It preserves the anterior face and limbs, rejects guarded seams or core surface residuals above 2 mm, and reports the measured core error separately from the blended boundary. Review source/result at identical framing from front/profile/back. Repeat calls replace its own shape keys; failed calls retain the preceding accepted keys. Confirm material nodes read the latest authored maps; stale packed previews can otherwise mislead both color repair and visual checks.
+
+For a frontal eye reference, `photo_lid_contour.solve(data, observations)` transports independently observed upper/lower contours and corner tilt onto the native aperture. Prepare native anatomy with `eye_fit_jobs.prepare`; run the numerical module in the configured inference Python. Observations use pixel landmarks, iris spacing, and sixteen ordered points per eye for both reference and current render. The fit normalizes against iris spacing, retains globe placement, and limits local movement to 3.5 mm. Validate the proposed head triangles before publishing and compare the actual neutral render and expressions afterward. Follow the person's reference rather than demographic presets.
+
+`photo_feature_texture.lips` and `eyelids` prepare local photo color proposals for Smart Paint. Supply the actual frontal review camera parameters in world meters. Eyelid observations are image-left/right; native skin weights are sorted by their spatial support. Sclera/iris pixels are excluded from skin continuation. `paint_heal.heal_uv` prepares a masked color repair using donors from the same UV island, excluding atlas background. These return proposals; apply through `PaintSession`, retain authored map provenance, rebuild affected color animation maps, and refresh the existing native asset. Inspect blink appearance independently: color repair is not a certificate of animated lid geometry.
+
 For native material comparisons, retain repeated unchanged screenshots as a rendering-noise control. A successful Shaded Capture and zero expression drivers do not prove neutral appearance equality. Check `shaded_capture.render_warmup` for active/released viewport overrides, then compare A/B changes against unchanged-baseline variation. Use the final renderer when the viewport baseline is unstable.
 For photo eye matching, compare the reference and a frontal neutral render with independent image landmarks using `photo_eye_core.iris_guidance` and `compare_iris_observations`. Inspect each eye's observed color, aperture and iris-to-eye width. Palette parameter readback is insufficient for assembled characters with baked iris textures: update Creator eyes, reassemble the existing Blueprint, and review the rendered result. Keep lighting and framing fixed for before/after comparisons; image-space color differences are not recovered albedo or an overall likeness score.
 
 Use `photo_fit_core.review_rendered_landmarks` for a delivered face, passing independent 478-point pixel detections for the reference and frontal neutral render. It reports regional error after iris-center translation/scale alignment, without rotating or warping the images. Preserve the images with the report and judge the actual likeness; source-solver error reductions alone do not establish that the final native character improved.
+
+For standard assembled optical eyes, `unreal_eye_bake.stage` and `publish` provide a native scripting path for iris color changes without full assembly. Stage on a face component, render the staged iris textures through its existing baked eye shader, then publish the reviewed pair to the linked Character and Blueprint. Keep cornea size and pupil dilation unchanged for this path. Save artist edits first; changed shaders, parameters, bindings or staged pixels reject publication. Retain the publication receipt and old textures. A successful stage is not a visual acceptance or a completed publication. See the [eye workflow](workflows.md) for scope and recovery limits.
+
+
+For neutral gaze correction, use `native_feature_restore.align_neutral_gaze(context)`. It transports the native anatomy's UV optical offsets into the fitted head frame while retaining fitted globe centers and radii. Do not force UV iris-pole axes onto a common forward vector: those poles are not the calibrated visual axes. Preserve iris/cornea appearance unless separately requested. Publish through the existing Character, refresh its rig and assembly, then judge the actual frontal render and expression movement; numeric optical-axis agreement alone does not establish gaze quality.
+
+
+
+
+An existing Character geometry request may set `update_textures: false` to preserve skin settings and skip redundant texture encoding/import during a shape-only Creator review. Save the Character and release a script-owned editing state before opening its asset editor; an already registered scripting editing state prevents Creator from opening. Preserve a live UI-owned editing session during edits.
+
+For a local facial-profile correction, `source_profile_fit.fit` measures frontal depth against an aligned source mesh inside an explicit per-vertex mask. It excludes hidden native vertices, retains X/Z coordinates, bounds depth movement, and reports source error. Apply its proposal through the surface guard and verify unchanged protected vertices. Keep eyes, lips and unrelated facial regions protected unless their correction is requested.
+
+Review facial repairs in the live Blender add-on before sending geometry to Unreal. Use Blender MCP to operate the add-on and compare the original reference with the evaluated fitted head and its actual eyeballs under matched views and lighting. Inspect front, profile, back and an oblique close-up of repaired features; inspect basic expressions when available. Check upper-lid hood shape, lid/globe intersections and surface folds independently of numerical source distance. A successful solver receipt is not visual acceptance. Keep visibly defective candidates in Blender, preserve unrelated regions and the original input, and do not export, rig or assemble them as finished results. After Blender acceptance, review the same existing Character in MetaHuman Creator before rigging or assembly.
+
+For local source-skin reprojection, `skin_projection.repair` accepts explicit `source_face_mask` and `target_face_mask` boolean arrays, one per evaluated triangle returned by `surface`. Exclude source eyeballs from eyelid skin donors and select the matching target skin charts before transferring color; nearby surfaces and stacked UV charts are not interchangeable. Build a feathered anatomical mask, inspect a proposal, and apply through Smart Paint. Reproject normal/cavity detail against the accepted geometry separately; color repair alone does not fix a stale crease in a normal map. Preserve pixels outside the repair mask and update affected expression-color baselines. Original source resolution and destination atlas resolution must be reported separately.
+
+`RestoreSession(..., target_object=f.body_result, source_object=reference)` repairs the accepted body using its own template. In the interactive Repair Surface operator, selecting the accepted body chooses that target. Return head expressions to Neutral first. `polish_region` accepts canonical `vertex_weights` in [0,1]; the minimum weight across UV copies controls their shared physical vertex. `preserve_anatomy=True` smooths displacement relative to the aligned template, retaining local anatomical volume instead of shrinking the surface. Keep the shared neck ring, face and unaffected limbs locked. Inspect the complete shoulder/arm junction from front, profile and back: projecting only the back-facing half can create a discontinuity around the arm.
+
+For upright references in meters, `limb_sections.lateral_offsets` measures lateral X/Y limb offsets from explicit horizontal source/target sections. The caller supplies increasing heights, lateral-strip width, maximum movement and the anatomical transport mask; it does not automatically classify limbs or certify a fit. Use source section placement before nearest-surface projection when an arm is close enough to the torso to choose the wrong donor surface. Apply through the normal triangle guard, verify protected coordinates and neck continuity, then inspect shaded appearance. Handle the body's offset UV tile explicitly when rasterizing regional masks. Source albedo can contain baked underarm shadows; chart-aware Smart Paint healing is a separate, localized color repair.
+
+After a body geometry update, distinguish the editable Creator asset from its previously assembled Blueprint. A body DNA audit alone does not establish that a game-ready mesh contains the repair. Assembly now compares the current Creator LOD0 render surface against the output Body mesh. Require complete coverage without clothing; native clothing builds may remove covered vertices, so verify all remaining output positions and report missing coverage separately. This does not certify that a clothing mask is correct: visually inspect exposed skin, cuffs and neckline. Retain the geometry receipt and review the actual assembled actor. Body witnesses are supported by `native_geometry_state.capture`; include the `body` role for full-body transfers, and require its native geometry audit before adopting that witness. Review a native body motion with face copy-pose and body/face post-processing enabled. A stock Body component can legitimately have no locomotion AnimClass when driven by Sequencer; never assign a face control clip as body animation or replace artist locomotion merely to populate that field.
+### Generative skin layers
+
+The Skin workspace can attach local bruises, cuts, scars, blemishes, freckles and grain to the fitted head. Layers retain their mesh coordinates and blend over the accepted face maps. Keep the scene in Neutral when staging or applying.
+
+```python
+from create_metahuman import skin_layers
+
+# XYZ coordinates in Blender scene units. Pick them on the fitted face.
+bruise = skin_layers.create(bpy.context, 'BRUISE', [cheek_xyz],
+                           label='Cheek bruise', radius_mm=16,
+                           strength=.55, invention=.60, seed=214)
+folder, process = skin_layers.stage(bpy.context)
+# Observe process / receipt.json, then preview or apply the current candidate.
+skin_layers.preview(bpy.context)
+skin_layers.apply(bpy.context)
+```
+
+Use `operation='ENHANCE'` and a low invention budget for an existing mark. Pass several ordered surface points for a scar or cut. Change the layer controls and bake again to revise only that layer over the same base. The panel accepts a retained Smart Paint mask or a matching UV albedo guide. The built-in generator uses a seeded surface-space material model. Use the existing texture update workflow to deliver the applied face maps to an already linked Unreal character.
+
+Choose `generator='DEPTH'` with an optional `brief` to add a learned color proposal to a layer. Set `scene.cm_skin_depth_base` and `scene.cm_skin_depth_control` to the local Diffusers SD 1.5 and depth ControlNet directories, and set `scene.cm_features.skin_solver_sr_python` to a CUDA Python environment with Diffusers, Transformers, Accelerate and the existing image-worker dependencies. Provision the pinned models with `python tools/provision_optional.py skin-depth-base --download` and `python tools/provision_optional.py skin-depth --download`. The model sees two masked, depth-conditioned views of the fitted character. The bake projects the color residual back into visible skin and keeps the layer's procedural normals, roughness, and cavity response. Each model draft and its conditioning images are available beside the bake receipt.

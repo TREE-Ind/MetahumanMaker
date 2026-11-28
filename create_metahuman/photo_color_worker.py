@@ -210,6 +210,7 @@ def skin_mask(image, mask, model, landmarks=None, repair_hair=False):
             image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(image)))
         confidence = sum(result.confidence_masks[index].numpy_view().squeeze().copy()
                          for index in indices)
+        body_skin = result.confidence_masks[labels.index('body-skin')].numpy_view().squeeze().copy()
         hair = result.confidence_masks[labels.index('hair')].numpy_view().squeeze().copy()
     confidence = np.clip((confidence - .55) / .30, 0, 1)
     semantic = Image.fromarray(np.rint(confidence * 255).astype(np.uint8))
@@ -218,6 +219,28 @@ def skin_mask(image, mask, model, landmarks=None, repair_hair=False):
     feather = semantic.filter(ImageFilter.GaussianBlur(max(2, min(image.size) * .015)))
     semantic = np.asarray(semantic, dtype=np.float32) * np.asarray(feather, dtype=np.float32) / 255
     combined = np.minimum(np.asarray(mask), semantic).astype(np.uint8)
+    if landmarks is not None:
+        # The face oval ends at the jaw. Admit only connected, confidently
+        # segmented neck skin below it; clothing/background remain excluded.
+        from scipy.ndimage import label, binary_dilation
+        width,height=image.size
+        jaw=landmarks[152];top=landmarks[10]
+        face_height=max(jaw.y-top.y,.05)
+        left,right=sorted((landmarks[234].x,landmarks[454].x))
+        center=(left+right)*.5;half=max((right-left)*.6,.02)
+        yy,xx=np.mgrid[:height,:width]
+        gate=(yy/height>=jaw.y-.035*face_height)&(np.abs(xx/width-center)<=half)
+        candidate=gate&(body_skin>.75)
+        # Semantic parsers often leave a narrow uncertain band at the jaw.
+        # Bridge that band for connectivity only; never project its pixels.
+        seeds_mask=np.asarray(mask)>128
+        bridge=binary_dilation(seeds_mask,iterations=max(2,round(height*.025)))
+        components,_=label(candidate|bridge)
+        seeds=np.unique(components[np.asarray(mask)>128]);seeds=seeds[seeds!=0]
+        connected=np.isin(components,seeds)&candidate
+        neck=Image.fromarray(np.rint(connected*np.clip((body_skin-.75)/.2,0,1)*255).astype(np.uint8))
+        neck=neck.filter(ImageFilter.MinFilter(2*radius+1)).filter(ImageFilter.GaussianBlur(radius))
+        combined=np.maximum(combined,np.asarray(neck))
     if repair_hair:
         allowed, _ = fine_hair_mask(image, hair, landmarks)
         image, count = repair_hair_color(image, Image.fromarray(combined), allowed)
@@ -357,6 +380,8 @@ def run(request, folder):
         else:
             added_texels = 0
     gain = np.ones(3)
+    body_gain=None
+    body_completion_report={'status':'disabled'}
     matched = base.copy()
     neck_report = {'status': 'disabled'}
     completion_report = {'status': 'disabled'}
@@ -380,7 +405,27 @@ def run(request, folder):
             body.thumbnail((request['resolution'], request['resolution']), Image.Resampling.BILINEAR)
             body = np.asarray(body, dtype=np.float32)[::-1].copy() / 255
             body[..., :3] = linear(body[..., :3])
-            body = tone(body, gain, chroma)
+            body_gain=gain
+            body_chroma=chroma
+            body_surface=None
+            if (folder/'body-tone.npz').is_file():
+                from photo_color_core import sample
+                with np.load(folder/'body-tone.npz',allow_pickle=False) as calibration:
+                    samples=sample(body[...,:3],calibration['uv'])
+                    if all(key in calibration for key in ('triangles','surface_uv','points','confidence')):
+                        body_surface={key:calibration[key] for key in ('triangles','surface_uv','points','confidence')}
+                light=samples@np.asarray([.2126,.7152,.0722]);lo,hi=np.percentile(light,[25,75])
+                selected=(light>=lo)&(light<=hi)&np.all(np.isfinite(samples),axis=1)
+                if np.count_nonzero(selected)>=16:
+                    body_old=np.median(samples[selected],axis=0)
+                    body_gain=np.clip(new/np.maximum(body_old,.005),.1,32)
+                    body_chroma=body_old/max(float(body_old.sum()),1e-8)
+            if body_surface is not None:
+                support=raster_protection(body_surface['surface_uv'],body_surface['confidence'][body_surface['triangles']],body.shape[:2])
+                target=body.copy();target[...,:3]*=body_gain
+                body,body_completion_report=complete_skin_tone(body,target,support,
+                    body_surface['triangles'],body_surface['surface_uv'],body_gain,points=body_surface['points'])
+            else:body = tone(body, body_gain, body_chroma)
             if request.get('blend_neck'):
                 from neck_color_core import blend
                 with np.load(folder / 'neck.npz', allow_pickle=False) as neck:
@@ -410,6 +455,8 @@ def run(request, folder):
     return {'status': 'complete', 'seconds': time.perf_counter() - start,
             'resolution': request['resolution'], 'projected_texels': int(np.count_nonzero(influence > .1)),
             'skin_tone_gain': gain.tolist(), 'matched_body': request['body'],
+            'body_skin_tone_gain':None if body_gain is None else body_gain.tolist(),
+            'body_tone_completion':body_completion_report,
             'supporting_views': supporting_views, 'added_view_texels': added_texels,
             'primary_feature_alignment': alignment_report,
             'mask_method': mask_method,

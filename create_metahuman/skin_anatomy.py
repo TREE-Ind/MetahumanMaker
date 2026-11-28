@@ -96,14 +96,15 @@ def match_color(color,source,weight):
 
 def rasterize(triangles,weights,size):
     """Interpolate protection across each UV face without stepped neck bands."""
-    from PIL import Image,ImageDraw
+    try:from PIL import Image,ImageDraw
+    except ImportError:Image=ImageDraw=None
     width,height=size
     result=np.zeros((height,width),np.float32)
-    full=Image.new('L',size);draw=ImageDraw.Draw(full)
+    full=Image.new('L',size) if Image else None;draw=ImageDraw.Draw(full) if full is not None else None
     for tri,values in zip(triangles,weights):
         if not np.any(values>0):continue
         points=tri*np.array([width-1,-(height-1)],np.float32)+[0,height-1]
-        if np.all(values>=1):
+        if draw is not None and np.all(values>=1):
             draw.polygon([tuple(p) for p in points],fill=255);continue
         low=np.maximum(np.floor(points.min(axis=0)).astype(int),0)
         high=np.minimum(np.ceil(points.max(axis=0)).astype(int),[width-1,height-1])
@@ -117,5 +118,5 @@ def rasterize(triangles,weights,size):
         w=1-u-v;inside=(u>=-1e-5)&(v>=-1e-5)&(w>=-1e-5)
         field=np.clip(u*values[0]+v*values[1]+w*values[2],0,1).astype(np.float32);field[~inside]=0
         block=result[low[1]:high[1]+1,low[0]:high[0]+1];np.maximum(block,field,out=block)
-    np.maximum(result,np.asarray(full,dtype=np.float32)/255,out=result)
+    if full is not None:np.maximum(result,np.asarray(full,dtype=np.float32)/255,out=result)
     return result

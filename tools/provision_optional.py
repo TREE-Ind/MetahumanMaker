@@ -10,7 +10,7 @@ import uuid
 import zipfile
 
 GIB=1024**3
-PROFILES=('marigold','texture-editor','pisa-sr')
+PROFILES=('marigold','texture-editor','pisa-sr','skin-depth','skin-depth-base')
 
 
 def contained(root,name):

@@ -44,6 +44,21 @@ def frames(tri):
     u=tri[:,1]-tri[:,0];u/=np.maximum(np.linalg.norm(u,axis=-1,keepdims=True),1e-15)
     n=np.cross(u,tri[:,2]-tri[:,0]);n/=np.maximum(np.linalg.norm(n,axis=-1,keepdims=True),1e-15);return np.stack((u,np.cross(n,u),n),axis=-1)
 
+def uv_frames(triangles, uv):
+    """Align corresponding triangles by their shared UV axes."""
+    edges=triangles[:,1:]-triangles[:,:1]
+    chart=uv[:,1:]-uv[:,:1]
+    determinant=chart[:,0,0]*chart[:,1,1]-chart[:,0,1]*chart[:,1,0]
+    result=frames(triangles)
+    valid=np.abs(determinant)>1e-14
+    tangent=edges[:,0]*chart[:,1,1,None]-edges[:,1]*chart[:,0,1,None]
+    tangent*=np.sign(determinant)[:,None]
+    tangent/=np.maximum(np.linalg.norm(tangent,axis=1,keepdims=True),1e-15)
+    result[valid,:,0]=tangent[valid]
+    result[valid,:,1]=np.cross(result[valid,:,2],tangent[valid])
+    return result
+
+
 def bind_data(groom,data,source,target,target_transform,groom_transform,target_material):
     """Return every rendered group, preserving each strand and its width profile."""
     if data.get('source_asset')!=groom['asset']:raise ValueError('Captured strands belong to another groom asset')
@@ -53,8 +68,9 @@ def bind_data(groom,data,source,target,target_transform,groom_transform,target_m
     roots=np.asarray([c['points'][0] for c in curves],float)*[.01,-.01,.01]
     sid,sb,sd=closest(roots,st);uv=np.einsum('ni,nij->nj',sb,source['uvs'][sid]);tid,tb,td=closest(uv,target['uvs'])
     if np.quantile(sd,.95)>.02 or np.quantile(td,.95)>.005:raise ValueError('Groom scalp correspondence is too uncertain')
-    sf=frames(st[sid]);tf=frames(tt[tid]);sa=np.einsum('ni,nij->nj',sb,st[sid]);ta=np.einsum('ni,nij->nj',tb,tt[tid])
-    inverse=np.linalg.inv(target_transform);target_local=tt@inverse[:3,:3].T+inverse[:3,3];local_frames=frames(target_local[tid])
+    sf=uv_frames(st[sid],source['uvs'][sid]);tf=frames(tt[tid]);sa=np.einsum('ni,nij->nj',sb,st[sid]);ta=np.einsum('ni,nij->nj',tb,tt[tid])
+    inverse=np.linalg.inv(target_transform);target_local=tt@inverse[:3,:3].T+inverse[:3,3]
+    local_frames=uv_frames(target_local[tid],target['uvs'][tid])
     target_vectors=np.einsum('ij,njk->nik',target_transform[:3,:3],local_frames)
     # Bound roots already live on the target skeletal surface. Applying the
     # scene component's socket transform again displaces facial grooms twice.

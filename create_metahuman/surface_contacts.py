@@ -73,12 +73,12 @@ class ContactStepGuard:
     """Locally reduce proposed motion before accepting new crossing pairs."""
     description='PORTABLE_ENDPOINT_CONTACT_AND_LOCAL_AREA_GUARD'
 
-    def __init__(self,reference,triangles,*,weld=None,movable=None):
+    def __init__(self,reference,triangles,*,weld=None,movable=None,tolerance=None):
         self.triangles=np.asarray(triangles,dtype=np.int64);self.weld=weld
         self.movable=None if movable is None else np.asarray(movable,dtype=bool)
         if self.movable is not None and self.movable.shape!=(len(reference),):raise ValueError('Contact mobility must match complete vertices')
         self.active_faces=None if self.movable is None else np.any(self.movable[self.triangles],axis=1)
-        self.tolerance=float(np.linalg.norm(np.ptp(reference,axis=0))*1e-6)
+        self.tolerance=float(np.linalg.norm(np.ptp(reference,axis=0))*1e-6 if tolerance is None else tolerance)
         self.allowed=crossings(reference,self.triangles,weld,pairs=True,tolerance=self.tolerance,active_faces=self.active_faces)
         self.area=geometry.SurfaceStepGuard(reference,self.triangles if self.active_faces is None else self.triangles[self.active_faces],weld)
         self.calls=0;self.limited_calls=0

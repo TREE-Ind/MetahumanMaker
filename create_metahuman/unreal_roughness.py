@@ -6,6 +6,114 @@ import math
 RESPONSE_TAG='CreateMetaHuman.RoughnessResponse'
 
 
+def source_body_appearance(character, *, enabled=True):
+    """Keep supplied body maps authoritative over native clothing overlays."""
+    import unreal
+    subsystem=unreal.get_editor_subsystem(unreal.MetaHumanCharacterEditorSubsystem)
+    if not subsystem.is_object_added_for_editing(character):raise ValueError('Open the Character for editing before changing source body appearance')
+    assets=unreal.EditorAssetLibrary;lib=unreal.MaterialEditingLibrary
+    tag='MetaHumanMaker.SourceBodyAppearance';raw=assets.get_metadata_tag(character,tag)
+    old=json.loads(raw) if raw else None
+    skin=character.get_editor_property('skin_settings').copy();props=skin.get_editor_property('skin').copy();overrides=skin.get_editor_property('texture_material_overrides').copy();textures=overrides.get_editor_property('texture_overrides').copy();body=dict(textures.get_editor_property('body'))
+    kind=unreal.BodyTextureType.BODY_UNDERWEAR_MASK
+    if enabled and not body.get(unreal.BodyTextureType.BODY_BASECOLOR):raise ValueError('Keep an accepted body albedo before selecting source appearance')
+    if not enabled and not old:return {'enabled':False,'changed':False}
+    live=capture(character)
+    previous=next((tx.get('Underwear_Mask') for comp,i,m,tx,sc,vec in live if comp.get_name()=='Body' and i==0),None)
+    if old is None:old=dict(schema=1,previous_mask=body[kind].get_path_name() if body.get(kind) else None,previous_live_mask=previous.get_path_name() if previous else None,previous_top=bool(props.get_editor_property('show_top_underwear')))
+    black=unreal.load_asset('/MetaHumanCharacter/Lookdev_UHM/Common/Textures/Placeholders/T_Flat_Black_M')
+    if not black:raise ValueError('The native constant mask is unavailable')
+    if enabled:
+        body[kind]=black;props.set_editor_property('show_top_underwear',False)
+        assets.set_metadata_tag(character,tag,json.dumps(old))
+    else:
+        prior=unreal.load_asset(old['previous_mask']) if old.get('previous_mask') else None
+        if prior:body[kind]=prior
+        else:body.pop(kind,None)
+        props.set_editor_property('show_top_underwear',old['previous_top']);assets.remove_metadata_tag(character,tag)
+    target=black if enabled else unreal.load_asset(old.get('previous_mask') or old.get('previous_live_mask') or '/MetaHumanCharacter/Textures/Shared/1K/T_Underwear_M')
+    materials=overrides.get_editor_property('material_overrides').copy()
+    if enabled and not materials.get_editor_property('body'):
+        retained=retain_body_texture_inputs(character,overrides,live)
+        if retained:
+            materials.set_editor_property('body',retained);overrides.set_editor_property('material_overrides',materials)
+            if not overrides.get_editor_property('enable_material_overrides'):
+                overrides.set_editor_property('enable_material_overrides',True);overrides.set_editor_property('inherit_ui_params_and_src_textures',True)
+    parents=list(dict(materials.get_editor_property('skin')).values())+[materials.get_editor_property('body')]
+    for material in dict.fromkeys(m for m in parents if m):
+        if not material.get_path_name().startswith(character.get_path_name().rsplit('/',1)[0]+'/Materials/'):raise ValueError('Retain private skin materials before changing source body appearance')
+        names={str(n) for n in lib.get_texture_parameter_names(material)}
+        if 'Underwear_Mask' in names:lib.set_material_instance_texture_parameter_value(material,'Underwear_Mask',target)
+        if 'Show Top Underwear' in {str(n) for n in lib.get_scalar_parameter_names(material)}:lib.set_material_instance_scalar_parameter_value(material,'Show Top Underwear',0. if enabled else float(old['previous_top']))
+        if not assets.save_loaded_asset(material,False):raise RuntimeError('Could not save source clothing policy')
+    textures.set_editor_property('body',body);overrides.set_editor_property('texture_overrides',textures);skin.set_editor_property('texture_material_overrides',overrides);skin.set_editor_property('skin',props)
+    subsystem.commit_skin_settings(character,skin)
+    if not unreal.CreateMHCharacterLibrary.refresh_skin_preview(character):raise RuntimeError('Could not refresh the source body appearance')
+    restore(live,lambda comp,m,key:key.startswith('Underwear_Mask'),lambda comp,m,key:key=='Show Top Underwear')
+    for comp,index,material,tx,sc,vec in capture(character):
+        if 'Underwear_Mask' in {str(n) for n in lib.get_texture_parameter_names(material)}:material.set_texture_parameter_value('Underwear_Mask',target)
+        if 'Show Top Underwear' in {str(n) for n in lib.get_scalar_parameter_names(material)}:material.set_scalar_parameter_value('Show Top Underwear',0. if enabled else float(old['previous_top']))
+    if not assets.save_loaded_asset(character,False):raise RuntimeError('Could not save source body appearance')
+    return dict(enabled=bool(enabled),body_albedo=body.get(unreal.BodyTextureType.BODY_BASECOLOR).get_path_name(),native_clothing_mask=target.get_path_name(),show_top_underwear=bool(props.get_editor_property('show_top_underwear')))
+
+
+def retain_body_texture_inputs(character, overrides, live=()):
+    """Keep accepted body maps when global material overrides enable a face MIC.
+
+    Creator's default body can otherwise evaluate its gray placeholders while
+    face material overrides are active, including during native assembly baking.
+    Existing authored body material overrides remain authoritative.
+    """
+    import unreal
+    lib=unreal.MaterialEditingLibrary;assets=unreal.EditorAssetLibrary
+    materials=overrides.get_editor_property('material_overrides')
+    existing=materials.get_editor_property('body')
+    if existing:return existing
+    textures=dict(overrides.get_editor_property('texture_overrides').get_editor_property('body'))
+    assignments={name:textures.get(getattr(unreal.BodyTextureType,kind)) for kind,name in
+        [('BODY_BASECOLOR','Basecolor'),('BODY_NORMAL','Normal'),('BODY_CAVITY','Cavity')]}
+    if not assignments['Basecolor']:return None
+    if any(t and t.get_path_name().startswith('/Engine/Transient') for t in assignments.values()):raise ValueError('Retain persistent body texture inputs before enabling face material overrides')
+    root=character.get_path_name().rsplit('/',1)[0];owner=character.get_path_name();path=root+'/Materials/Body_TextureOverrides'
+    result=unreal.load_asset(path)
+    if result and assets.get_metadata_tag(result,'CreateMetaHuman.CharacterOwner')!=owner:raise ValueError('The body material destination belongs to another author')
+    if not result:
+        parent=unreal.load_asset('/MetaHumanCharacter/Materials/MI_Skin_Body_MHC')
+        if not parent:raise ValueError('The native body skin parent is unavailable')
+        result=unreal.AssetToolsHelpers.get_asset_tools().duplicate_asset('Body_TextureOverrides',root+'/Materials',parent)
+        if not result:raise RuntimeError('Could not retain the body skin material')
+        assets.set_metadata_tag(result,'CreateMetaHuman.CharacterOwner',owner)
+    source=next((row for row in live if row[0].get_name()=='Body'),None)
+    if source:
+        for key,value in source[4].items():lib.set_material_instance_scalar_parameter_value(result,key,value)
+        for key,value in source[5].items():lib.set_material_instance_vector_parameter_value(result,key,value)
+    for name,texture in assignments.items():
+        if texture:lib.set_material_instance_texture_parameter_value(result,name,texture)
+    switches={str(n) for n in lib.get_static_switch_parameter_names(result)}
+    if 'Use Virtual Texture' in switches:lib.set_material_instance_static_switch_parameter_value(result,'Use Virtual Texture',False)
+    lib.update_material_instance(result)
+    if not assets.save_loaded_asset(result,False):raise RuntimeError('Could not save retained body skin inputs')
+    return result
+
+
+def calibrate_body_color(character, baked_material, gain):
+    """Retain a measured body-atlas color correction in source and assembly."""
+    import unreal
+    if len(gain)!=3 or any(not math.isfinite(v) or not .25<=v<=4 for v in gain):raise ValueError('Use a bounded linear RGB correction measured from corresponding body texels')
+    root=character.get_path_name().rsplit('/',1)[0];owner=character.get_path_name();assets=unreal.EditorAssetLibrary;lib=unreal.MaterialEditingLibrary
+    source=character.get_editor_property('skin_settings').get_editor_property('texture_material_overrides').get_editor_property('material_overrides').get_editor_property('body')
+    if not source or not source.get_path_name().startswith(root+'/Materials/') or assets.get_metadata_tag(source,'CreateMetaHuman.CharacterOwner')!=owner:raise ValueError('Retain a character-owned source body skin before calibrating its assembly')
+    name='Basecolor Global Multiply Post-Bake'
+    for material in (source,baked_material):
+        if not isinstance(material,unreal.MaterialInstanceConstant) or name not in {str(n) for n in lib.get_vector_parameter_names(material)}:raise ValueError('The body material does not support native post-bake color correction')
+    value=unreal.LinearColor(*gain,1.)
+    for material in (source,baked_material):
+        lib.set_material_instance_vector_parameter_value(material,name,value)
+        assets.set_metadata_tag(material,'MetaHumanMaker.BodyColorCalibration',json.dumps({'schema':1,'owner':owner,'linear_rgb_gain':list(gain)}))
+        if not assets.save_loaded_asset(material,False):raise RuntimeError('Could not save the body color calibration')
+    return {'source':source.get_path_name(),'assembled':baked_material.get_path_name(),'linear_rgb_gain':list(gain)}
+
+
 def response_parent(source,root,owner):
     """Copy the native inheritance chain and calibrate its final roughness UI."""
     import unreal

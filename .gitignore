@@ -41,6 +41,8 @@
 !/tests/photo_multiview.py
 !/tests/photo_eyes.py
 !/tests/photo_visibility.py
+!/tests/photo_precision.py
+!/tests/photo_wrap_conditioning.py
 !/tests/groom_group_mapping.py
 !/tests/groom_lod_warp.py
 !/docs/
@@ -49,6 +51,7 @@
 !/docs/release-notes.md
 !/docs/installation.md
 !/docs/workflows.md
+!/docs/photo-precision.md
 !/docs/agents.md
 !/docs/troubleshooting.md
 !/docs/known-issues.md
@@ -73,6 +76,8 @@
 !/release/models/marigold.json
 !/release/models/texture-editor.json
 !/release/models/pisa-sr.json
+!/release/models/skin-depth.json
+!/release/models/skin-depth-base.json
 
 # Generated files and local credentials are never source.
 **/__pycache__/

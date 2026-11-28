@@ -1,5 +1,6 @@
 """Native DNA expression references, mapped by UV and evaluated on the current fit."""
 from pathlib import Path
+import hashlib
 import json
 import re
 import os
@@ -471,7 +472,39 @@ def accessory_subjects(context, f, data, rotation, scale, translation, *, allow_
     return subjects
 
 
-def evaluate_pose(context,s,f,data,pose):
+_JAW_OPEN_CORRECTION = 'cm_jaw_open_neck_correction'
+_JAW_OPEN_CONTROL = {'CTRL_expressions.jawOpen': 1}
+
+
+def _neck_correction_signature(obj, neutral, pose):
+    local = np.rint(m.to_local(obj, neutral) * 100000).astype('<i4')
+    digest = hashlib.sha256(local.tobytes())
+    digest.update(pose['skin_matrices_file'].encode())
+    digest.update(json.dumps(pose['meshes'], sort_keys=True).encode())
+    return digest.hexdigest()
+
+
+def set_jaw_open_correction(obj, neutral, offset, pose):
+    if offset.shape != neutral.shape or not np.isfinite(offset).all() or pose['controls'] != _JAW_OPEN_CONTROL:
+        raise ValueError('A jaw-open correction must match the native neutral head and single jaw-open control')
+    signature = _neck_correction_signature(obj, neutral, pose)
+    local_offset = offset @ np.asarray(obj.matrix_world.inverted())[:3, :3].T
+    field = obj.data.attributes.get(_JAW_OPEN_CORRECTION) or obj.data.attributes.new(
+        _JAW_OPEN_CORRECTION, 'FLOAT_VECTOR', 'POINT')
+    field.data.foreach_set('vector', local_offset.astype(np.float32).ravel())
+    obj[_JAW_OPEN_CORRECTION] = signature
+
+
+def _jaw_open_offset(obj, neutral, pose):
+    field = obj.data.attributes.get(_JAW_OPEN_CORRECTION)
+    if not field or obj.get(_JAW_OPEN_CORRECTION) != _neck_correction_signature(obj, neutral, pose):
+        return None
+    offset = np.empty((len(neutral), 3), np.float32)
+    field.data.foreach_get('vector', offset.ravel())
+    return offset @ np.asarray(obj.matrix_world)[:3, :3].T
+
+
+def evaluate_pose(context,s,f,data,pose,*,review_corrections=False):
     """Evaluate an explicit native pose without editing preview keys or scene state."""
     head=next((mesh for mesh in data['meshes'] if mesh['name']=='head_lod0_mesh'),None)
     if not head:
@@ -520,6 +553,10 @@ def evaluate_pose(context,s,f,data,pose):
         else:
             posed=skin(dna,joints[indices],weights[indices],matrices)+correction[indices]
         world=(posed*[.01,-.01,.01])@rotation*scale+translation
+        if review_corrections and obj == s.result and pose['controls'] == _JAW_OPEN_CONTROL:
+            offset = _jaw_open_offset(obj, current, pose)
+            if offset is not None:
+                world += offset
         if not np.isfinite(world).all():raise ValueError('Expression produced non-finite geometry')
         targets.append((obj,world))
     return targets
@@ -556,7 +593,7 @@ def preview(context,s,f):
         neutralize(context,s,f)
         sync_picker(f)
         return pose['name']
-    targets=evaluate_pose(context,s,f,data,pose)
+    targets=evaluate_pose(context,s,f,data,pose,review_corrections=True)
     # Native previews span the head, both eyes and teeth. Keep every part at
     # the preceding pose if a later key/material publication fails.
     if len({obj.data for obj,_ in targets})!=len(targets):

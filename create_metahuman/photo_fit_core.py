@@ -17,6 +17,11 @@ MEDIAPIPE_68 = (
     78, 81, 13, 311, 308, 402, 14, 178,
 )
 
+# Comparable coverage per feature avoids letting the many lip samples dominate
+# retopology. Keep separate nasal wings, lids, brows, chin and jaw controls.
+PHOTO_RETOPOLOGY_INDICES=tuple(sorted(set([10,4]+[MEDIAPIPE_68[i] for i in
+    [*range(0,17,2),*range(17,48),48,50,51,52,54,56,57,58]])))
+
 
 def rotation(angles):
     pitch, yaw, roll = angles

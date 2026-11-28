@@ -46,6 +46,12 @@ def landmark_geometry(context):
 def needs_detection(context):
     s,f=context.scene.cm_settings,context.scene.cm_features
     if not s.landmarks:return True
+    if f.photo_fit_precision and s.source and s.source.get('cm_photo_fit_report'):
+        from .photo_fit_core import PHOTO_RETOPOLOGY_INDICES
+        try:
+            anchors=json.loads(s.source.get('cm_photo_retopology_anchors','{}'))
+            if anchors.get('requested_indices')!=list(PHOTO_RETOPOLOGY_INDICES):return True
+        except (ValueError,TypeError):return True
     if any(not p.source or not p.template or p.source.parent!=s.source or
            p.template.parent not in (s.template,f.body_template) for p in s.landmarks):return True
     saved=s.source.get('cm_auto_landmarks_state') if s.source else None
@@ -61,7 +67,7 @@ def state(context,scene):
     s,f=scene.cm_settings,scene.cm_features
     return ([s.part,s.project_dir,s.character_name,f.front_axis,f.source_front_axis,f.landmark_kind,
         scene.unit_settings.scale_length,scene.frame_current,scene.frame_subframe,
-        f.wrap_method,f.wrap_quality,f.conservative,f.is_mask,f.preserve_mouth_interior,f.retain_generated_ear_detail,
+        f.wrap_method,f.wrap_quality,f.conservative,f.is_mask,f.preserve_mouth_interior,f.retain_generated_ear_detail,f.photo_fit_precision,
         s.landmark_regularization,s.iterations,s.projection_strength,
         s.smoothing,s.landmark_radius,s.max_distance,f.expression_active,f.body_editing,
         f.full_sculpt,f.restore_editing,f.full_head,f.model_dir,f.inference_python,f.expression_reference,
@@ -157,6 +163,7 @@ def start(context,*,wrap):
     part='HEAD' if generated_head_update(s) else s.part
     if part=='FULL_BODY':m.check_mesh(f.body_template,'Body Template')
     if not Path(bpy.path.abspath(f.inference_python)).is_file():raise ValueError('Resolve the local inference Python before Auto Wrap')
+    if part=='HEAD' and s.source.get('cm_photo_fit_report'):f.landmark_kind='FACE'
     kind='POSE' if part in {'BODY','FULL_BODY'} else f.landmark_kind
     model=Path(bpy.path.abspath(f.model_dir))/('face_landmarker.task' if kind=='FACE' else 'pose_landmarker_lite.task')
     if not model.is_file():raise ValueError('Prepare the optional local landmark model, or use Manual wrapping')
@@ -174,7 +181,7 @@ def start(context,*,wrap):
         for role,obj in [('source',s.source),('template',s.template),*([('body',f.body_template)] if part=='FULL_BODY' else [])]:
             copied=scan_jobs.snapshot(context,obj,'CM Auto '+role)
             copies.append(copied);names[role]=copied.name
-            for key in ('cm_front_axis','cm_gnm'):
+            for key in ('cm_front_axis','cm_gnm','cm_photo_fit_report'):
                 if key in obj:copied[key]=obj[key]
             if role=='source' and generated_head_update(s) and s.source.get('cm_head_placement'):
                 frame=json.loads(s.source['cm_head_placement'])
@@ -190,7 +197,7 @@ def start(context,*,wrap):
             data=obj.data;bpy.data.objects.remove(obj,do_unlink=True)
             if not data.users:bpy.data.meshes.remove(data)
     request={'addon_root':str(Path(__file__).resolve().parents[1]),'parent':os.getpid(),'objects':names,'part':part,
-        'features':{key:getattr(f,key) for key in ('model_dir','inference_python','front_axis','source_front_axis','landmark_kind')}}
+        'features':{key:getattr(f,key) for key in ('model_dir','inference_python','front_axis','source_front_axis','landmark_kind','photo_fit_precision')}}
     request['features']['landmark_kind']=kind
     try:
         (folder/'request.json').write_text(json.dumps(request),encoding='utf-8')
@@ -265,6 +272,7 @@ def publish(context,result):
     f.landmarks_reviewed=False
     context.view_layer.update()
     s.source['cm_auto_landmarks_state']=json.dumps(landmark_geometry(context))
+    if result.get('photo_retopology_anchors'):s.source['cm_photo_retopology_anchors']=result['photo_retopology_anchors']
     s.source['cm_face_landmarks_warning']=result.get('face_warning','')
     s.source['cm_body_landmarks_warning']=result.get('body_warning','')
 

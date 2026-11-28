@@ -348,6 +348,10 @@ def assemble(asset_path,build_options,expected_project='',progress_path=None):
         if not subsystem.can_build_meta_human(character,False):
             report.update(status='failed',error='Character readiness changed. Refresh Creator status before assembly')
             return report
+        # A saved DNA match does not prove that an existing assembled body was
+        # rebuilt. Compare the live render surface with the actual output too.
+        body_review=runpy.run_path(str(Path(__file__).with_name('unreal_body_review.py')))
+        expected_body=body_review['capture_creator_body'](subsystem,character)
         report['build'].update(state='BUILDING',output_folder=target,blueprint=blueprint_path,updated_existing=bool(existing))
         if progress_path:
             Path(progress_path).write_text(json.dumps({'phase':'Assembling '+chosen+' in Unreal...',
@@ -436,13 +440,25 @@ def assemble(asset_path,build_options,expected_project='',progress_path=None):
             blueprint_status=str(status),native_export_quality=str(quality_marker),completed_at=datetime.now(timezone.utc).isoformat())
         try:report['build']['component_meshes']=actor_meshes(blueprint)
         except Exception as exc:report['build']['component_warning']='Could not identify groom binding targets: '+str(exc)
+        body_path=report['build'].get('component_meshes',{}).get('Body')
+        if not body_path:raise RuntimeError('Could not verify the assembled Body component')
+        components=report['build']['component_meshes']
+        native_clothing=any(path.startswith(target+'/Clothing/') for name,path in components.items() if name not in {'Body','Face'})
+        assembled_body=unreal.load_asset(body_path)
+        report['build']['body_geometry']=body_review['compare'](expected_body,body_review['render_points'](assembled_body),allow_removed_vertices=native_clothing)
+        if not report['build']['body_geometry']['matches']:
+            raise RuntimeError('The assembled body differs from the current Creator render mesh. Review the body geometry receipt before using this assembly.')
+        report['build']['body_source_geometry']=body_review['compare'](
+            expected_body,body_review['render_points'](assembled_body,source_model=True),allow_removed_vertices=native_clothing)
+        if not report['build']['body_source_geometry']['matches']:
+            raise RuntimeError('The assembled body source geometry differs from Creator. A reload can lose the fitted body shape. Review the body geometry receipt before using this assembly.')
         try:unreal.EditorAssetLibrary.sync_browser_to_objects([blueprint.get_path_name()])
         except Exception as exc:report['build']['browser_warning']=str(exc)
         report['status']='complete'
         return report
     except Exception as exc:
         report.update(status='failed',error=str(exc))
-        if report['build']['state']=='BUILDING':report['build']['state']='FAILED'
+        if report['build']['state'] in {'BUILDING','COMPLETE'}:report['build']['state']='FAILED'
         return report
     finally:
         try:

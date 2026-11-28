@@ -33,11 +33,11 @@ def redraw():
 def stamp(context):
     from .scan_jobs import geometry_stamp
     s, f = context.scene.cm_settings, context.scene.cm_features
-    objects = (s.source, f.generated_head, s.result, f.body_result, s.template, f.body_template)
+    objects = (s.source, f.generated_head, s.result, f.body_result, s.template, f.body_template,f.photo_mesh_depth_source)
     models = Path(bpy.path.abspath(f.model_dir))
     resources = [(name, (models / name).stat().st_size, (models / name).stat().st_mtime_ns)
                  for name in ('gnm_head.npz', 'head_sparse_68.txt', 'face_landmarker.task')]
-    return (s.project_dir, s.part, s.character_name, f.generated_head_height,
+    return (s.project_dir, s.part, s.character_name, f.generated_head_height,f.photo_fit_precision,f.photo_fit_scalp_outline,
             str(models.resolve()), f.inference_python, resources,
             head_model.coefficients(f).tolist(), [(c.key, c.value) for c in f.face_controls],
             [(o.as_pointer(), geometry_stamp(context, o)) if o else None for o in objects])
@@ -115,10 +115,22 @@ def start(context, filename=None, *, multiview=False):
                                                    generated=bool(image.get('cm_photo_generated_reference'))))
     else:
         shutil.copy2(source, photo)
+    if multiview and f.photo_fit_precision and f.photo_mesh_depth_source:
+        from mathutils import Vector
+        camera,_=photo_review.camera_for(context,obj);direction=camera.matrix_world.to_quaternion()@Vector((0,0,-1))
+        tree=mesh_ops.source_bvh(context,f.photo_mesh_depth_source);inverse=obj.matrix_world.inverted();depth=np.zeros(68);valid=np.zeros(68,bool)
+        for index,point in enumerate(world):
+            hit=tree.ray_cast(Vector(point)-direction*2,direction,4)
+            if hit[0] is not None and hit[1].dot(-direction)>.05 and (hit[0]-Vector(point)).length<.08:
+                local=inverse@hit[0];depth[index]=-local.y/obj['cm_gnm_model_scale'];valid[index]=True
+        valid[17:27]=False;valid[36:48]=False;valid[60:]=False
+        if valid[27]:
+            np.savez_compressed(folder/'mesh-depth.npz',relative_depth=depth-depth[27],valid=valid)
+            extra['mesh_depth_prior']='mesh-depth.npz'
     request = folder / 'request.json'
     initial = head_model.coefficients(f).tolist()
     request.write_text(json.dumps({'photo': str(photo.resolve()), 'models': str(models.resolve()),
-                                  'initial': initial, 'parent': os.getpid(), **extra}), encoding='utf-8')
+                                  'initial': initial, 'parent': os.getpid(),'precision':f.photo_fit_precision,'scalp_outline':f.photo_fit_scalp_outline, **extra}), encoding='utf-8')
     environment = os.environ.copy()
     environment.update(OPENBLAS_NUM_THREADS='4', OMP_NUM_THREADS='4')
     with (folder / 'worker.log').open('w', encoding='utf-8') as log:

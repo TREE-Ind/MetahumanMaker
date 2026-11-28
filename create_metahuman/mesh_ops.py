@@ -374,6 +374,12 @@ def _solve_wrap(context, settings):
     if span < 1e-9:
         raise ValueError("Template has no spatial extent")
     source_points, template_points = landmark_points(settings)
+    features = getattr(context.scene, "cm_features", None)
+    # Existing reviewed dense anchors still need a stable solve if the user
+    # subsequently disables photo refinement; never fall back to exact dense
+    # interpolation merely because a fitting option changed.
+    photo_dense=bool(features and settings.source.get('cm_photo_fit_report') and len(source_points)>20)
+    initialization_report={}
     if len(source_points):
         if len(source_points) > 512:
             raise ValueError("Use at most 512 landmark pairs")
@@ -382,10 +388,15 @@ def _solve_wrap(context, settings):
                 "Complete at least three landmark pairs, or clear all to use surface fit"
             )
         geometry.similarity(template_points, source_points)  # reject collinear controls
-        current = geometry.rbf_displacement(
-            base, template_points, source_points, span * settings.landmark_radius,
-            regularization=getattr(settings, 'landmark_regularization', 1e-6),
-        )
+        if photo_dense:
+            current,initialization_report=geometry.conditioned_rbf_displacement(
+                base,template_points,source_points,span*settings.landmark_radius,
+                regularization=getattr(settings,'landmark_regularization',1e-6))
+        else:
+            current = geometry.rbf_displacement(
+                base, template_points, source_points, span * settings.landmark_radius,
+                regularization=getattr(settings, 'landmark_regularization', 1e-6),
+            )
         if settings.source.get('cm_gnm'):
             current = geometry.limit_extrapolation(base, current, template_points, source_points)
     if hasattr(settings, 'local_landmarks'):
@@ -486,6 +497,13 @@ def _solve_wrap(context, settings):
         settings.template.data.calc_loop_triangles()
         triangles = np.empty((len(settings.template.data.loop_triangles), 3), dtype=np.int32)
         settings.template.data.loop_triangles.foreach_get('vertices', triangles.ravel())
+        if photo_dense:
+            initial_guard=geometry.SurfaceStepGuard(base,triangles,weld if has_splits else None)
+            initial_contacts=region_projection.crossings(base,triangles,weld if has_splits else None,pairs=True)
+            current,_,_=region_projection.limit_step(base,current,triangles,
+                region_projection.triangle_quality(base,triangles),initial_guard,initial_contacts,weld=weld if has_splits else None)
+            reference=current.copy()
+            initialization_report['limited_vertices']=initial_guard.limited_vertices
         surface_guard = geometry.SurfaceStepGuard(current, triangles, weld if has_splits else None)
     if normal_fit:
         from . import region_projection
@@ -577,6 +595,7 @@ def _solve_wrap(context, settings):
         )
     validate_fit_triangles(context,settings.template,base,current)
     properties={}
+    if initialization_report:properties['cm_photo_initialization']=json.dumps(initialization_report)
     if regional_report:properties['cm_region_projection']=json.dumps(regional_report)
     if surface_guard is not None:
         properties['cm_conservative_surface']=json.dumps({
@@ -602,7 +621,7 @@ def publish_wrap(context,settings,fit):
     validate_fit_triangles(context,settings.template,coordinates(settings.template),current)
     allowed={'cm_region_projection','cm_conservative_surface','cm_generated_neck_protected',
         'cm_generated_ear_regions','cm_source_ear_regions','cm_retained_generated_ear_detail',
-        'cm_body_source','cm_wrap_recovery'}
+        'cm_body_source','cm_wrap_recovery','cm_photo_initialization'}
     if set(fit['properties'])-allowed:raise ValueError('Unknown fit publication metadata')
     result = duplicate(context, settings.template, settings.character_name + "_Wrapped")
     try:
@@ -619,6 +638,7 @@ def publish_wrap(context,settings,fit):
         from .guided import signature
 
         result["cm_source_signature"] = signature(settings.source)
+        result['cm_wrap_source'] = settings.source
         result["cm_template_signature"] = signature(settings.template)
         if topology(result) != topology(settings.template):
             raise RuntimeError("Topology changed unexpectedly")
@@ -799,7 +819,8 @@ def collapsed_faces(context, obj, *, require_base_topology=False):
     finally:evaluated.to_mesh_clear()
 
 
-def create_detail(context, settings, project_source=True, *, subdivision_type='CATMULL_CLARK',vertex_groups=None):
+def create_detail(context, settings, project_source=True, *, subdivision_type='CATMULL_CLARK',
+                  vertex_groups=None, weld_seams=False):
     check_mesh(settings.result, "Wrapped result")
     if subdivision_type not in {'CATMULL_CLARK','SIMPLE'}:raise ValueError('Choose a supported sculpt subdivision type')
     if project_source:
@@ -824,10 +845,17 @@ def create_detail(context, settings, project_source=True, *, subdivision_type='C
         modifier.subdivision_type=subdivision_type
         modifier.levels = settings.detail_levels
         bpy.ops.object.modifier_apply(modifier=modifier.name)
+        from . import detail_layers
+        if weld_seams and subdivision_type == 'CATMULL_CLARK':
+            simple = detail_layers.surface(context, settings.result, settings.detail_levels,
+                                           target_mesh=result.data, subdivision_type='SIMPLE')
+            joined = detail_layers.shared_seam_surface(coordinates(result), simple)
+            result.data.vertices.foreach_set('co', to_local(result, joined).ravel())
+            result.data.update()
+            result['cm_detail_weld_seams'] = True
         result.shape_key_add(name="Basis")
         key = result.shape_key_add(name="Scan Detail")
         base = coordinates(result)
-        from . import detail_layers
         result['cm_detail_level'] = settings.detail_levels
         result['cm_detail_subdivision_steps'] = [settings.detail_levels]
         result['cm_detail_subdivision_type']=subdivision_type

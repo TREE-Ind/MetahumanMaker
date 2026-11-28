@@ -70,12 +70,20 @@ def run(request_path,*,owner=None):
     surface_repair = bool(request.get('surface_repair', False))
     steps=request.get('normal_steps',[])
     native_normal = bool(steps or relief_strength or surface_repair)
+    retained_size_matches=True
+    if request.get('normal_output_size') and request['inputs'].get('retained_normal'):
+        with Image.open(folder/request['inputs']['retained_normal']['file']) as retained_image:
+            retained_size_matches=retained_image.size==tuple(request['normal_output_size'])
     if relief_strength and not request['inputs'].get('normal'):
         raise ValueError('Inferred relief requires an existing tangent normal map')
-    if request['inputs'].get('normal') and not (steps and request['inputs'].get('retained_normal')):
-        normal = load(folder, request['inputs']['normal'], None if native_normal else size)
+    if request['inputs'].get('normal') and not (steps and request['inputs'].get('retained_normal') and retained_size_matches):
+        normal_target=request.get('normal_output_size')
+        if normal_target is not None:
+            if len(normal_target)!=2 or any(type(v) is not int or not 64<=v<=8192 for v in normal_target):raise ValueError('Normal output resolution must be through 8K')
+            normal_target=tuple(normal_target)
+        normal = load(folder, request['inputs']['normal'], normal_target or (None if native_normal else size))
         if not steps and (not native_normal or surface_repair):
-            reference_normal = load(folder, request['inputs']['reference_normal'], None if native_normal else size)
+            reference_normal = load(folder, request['inputs']['reference_normal'], normal_target or (None if native_normal else size))
     phase='Restoring color'
     def progress(done, total, phase_name=None):
         temp = folder / 'progress.tmp'
@@ -299,7 +307,7 @@ def run(request_path,*,owner=None):
             report['new_seam_guard_passed']=bool(seams.get('continuity_measured') and introduced.get('p95',1)<=2/255 and introduced.get('max',1)<=8/255)
     save(color,folder/'candidate-albedo.png',color=True)
     reused_normal=False
-    if (steps and request['inputs'].get('retained_normal') and accepted_record and
+    if (steps and request['inputs'].get('retained_normal') and retained_size_matches and accepted_record and
             np.array_equal(np.asarray(Image.open(folder/'candidate-albedo.png').convert('RGB')),
                            np.asarray(Image.open(folder/accepted_record['file']).convert('RGB')))):
         progress(0,1,'Retaining accepted shading')

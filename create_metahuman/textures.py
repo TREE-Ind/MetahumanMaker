@@ -5,16 +5,25 @@ import numpy as np
 from . import anatomy, mesh_ops as m
 
 
+def projection_source(settings, target):
+    """Use a retained part source when a head and body come from separate scans."""
+    source = target.get('cm_texture_projection_source') if target else None
+    return source if isinstance(source, bpy.types.Object) and source.type == 'MESH' else settings.source
+
+
 @contextmanager
 def skin_part(s, f, role=None):
     """Scope existing texture tools to the chosen part, restoring scene pointers."""
-    saved = s.result, s.detail, s.character_name
+    saved = s.result, s.detail, s.character_name, s.source
     body = s.part == "FULL_BODY" and (role or f.texture_part) == "BODY"
     try:
         if body:
             m.check_mesh(f.body_result, "Body result")
             s.result, s.detail = f.body_result, f.body_detail
             s.character_name += "_Body"
+        source = projection_source(s, s.result)
+        if source != s.source:
+            s.source = source
         yield
     finally:
         if body:
@@ -24,6 +33,8 @@ def skin_part(s, f, role=None):
             saved[1] if body else s.detail,
             saved[2],
         )
+        if s.source != saved[3]:
+            s.source = saved[3]
 
 
 def save_material_maps(s, obj, role):

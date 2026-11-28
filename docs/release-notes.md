@@ -2,6 +2,11 @@
 
 ## Source updates after v0.346.0
 
+- Added separate head/body scan fitting for the collar, throat, jawline, rear skull, neck, clavicles, and upper traps. The tools measure source agreement, preserve the shared native attachment, and carry accepted corrections into the projected sculpt. Scan comparisons and regional guards help catch regressions outside the repair area.
+- Added reference-space refinements for eyelid contours, neutral gaze, local lip and lid color, and chart-aware paint healing. Source and target triangle masks keep unrelated surfaces out of local skin reprojection. Shape-only Creator updates can retain the current texture set.
+- Added Generative Skin Layers for bruises, cuts, scars, blemishes, freckles, and grain. Artists and agents can place and mask layers on the fitted mesh, set the invention budget, and preview a candidate before applying it. Optional local depth-conditioned inpainting contributes albedo and checks the projected result for introduced UV seams. The procedural layer supplies surface response and the existing bake rebases affected expression color maps. The model weights are provisioned separately. See the [agent workflow](agents.md#generative-skin-layers).
+- Added source-guided body and extremity refinement, source outfit extraction, and opt-in arm pose correctives. Assembly verification now compares the Creator body geometry against the assembled body so a stale body mesh can be identified. The native runtime corrective driver requires a rebuilt bridge and character-specific pose review.
+
 - Shaded Unreal captures now request realtime rendering through a scoped bridge override and temporarily allow background rendering. Completion, errors and screenshot timeouts release that capture's override and restore the prior performance setting; camera and pose are retained. Capture receipts record the warmup and release state. The realtime override requires the rebuilt bridge; older bridges retain the background-rendering fallback. A warmed viewport is not a guarantee of temporal image convergence.
 
 - Push Groom now refreshes a rest-head snapshot owned by the linked character before binding. A head revision can therefore reuse the normal Push/Equip/Assemble workflow instead of silently binding to the previous face. Explicit targets owned by an artist or another character remain explicit, and strict custom-groom position checks remain unchanged.
@@ -132,3 +137,5 @@ Local development workflows were exercised on Blender 5.2.3 and Unreal Engine 5.
 The clothed Genie, photo study, Orc and alien illustrate real workflows. Their underlying assets and licensed reference content are not bundled. This preview retains experimental eye/lid calibration and artist review requirements; see [known limitations](known-issues.md).
 
 Original project code remains MIT licensed, including commercial use. Dependencies and user content retain their own terms; see [third-party notices](../THIRD_PARTY_NOTICES.md).
+
+- Added advanced native iris-only staging and reviewed publication for standard assembled optical eyes. Transient shader copies disable baked sampling during color baking; publication keeps Creator settings and owned assembled eye material bindings together without rebuilding geometry. It preserves existing eye normals, sclera, rig and groom, retains prior texture references and parameter receipts, and rejects stale source state. This is a native scripting workflow; the Blender Creator eye button retains its general update behavior. Process-interruption recovery remains unverified.

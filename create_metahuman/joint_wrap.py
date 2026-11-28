@@ -260,6 +260,7 @@ def part(context, template, vertices, name, role, source_signature, report):
             raise ValueError('Part topology changed; previous character retained')
         obj['cm_template_signature'] = signature(template)
         obj['cm_source_signature'] = source_signature
+        obj['cm_wrap_source'] = context.scene.cm_settings.source
         obj['cm_role'], obj['cm_part'] = 'RESULT', role
         if 'conservative_surface' in report:
             obj['cm_conservative_surface'] = json.dumps(report['conservative_surface'])

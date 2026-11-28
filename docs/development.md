@@ -20,7 +20,7 @@ flowchart LR
 | Location | Responsibility |
 | --- | --- |
 | `create_metahuman/` | Blender UI/operators, geometry/material work, workers and native exchange scripts. |
-| `plugins/CreateMetaHumanBridge/Source/` | Editor-only Unreal C++ integration; built against the user's engine. |
+| `plugins/CreateMetaHumanBridge/Source/` | Unreal editor integration and the optional runtime arm corrective component, built against the user's engine. |
 | `tools/` | Public packaging, source audit, optional dependency/model provisioning and native helper builds. |
 | `release/models/` | Pinned download plans, not model weights. |
 | `tests/` | Public offline packaging and selected orchestration checks. |

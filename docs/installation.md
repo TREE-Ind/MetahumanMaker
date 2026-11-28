@@ -11,7 +11,7 @@ Use the **release add-on ZIP** for Blender. GitHub's automatic source-code ZIP a
 | OS | Windows x64 |
 | Blender | 5.2.x; exercised on 5.2.3; add-on minimum 5.2.0 |
 | Unreal | 5.8.x; exercised on 5.8.2 |
-| Editor bridge | MetaHuman Maker Bridge 0.29.0 |
+| Editor bridge | MetaHuman Maker Bridge 0.30.0 |
 | Worker / repository Python | Separate Python 3.12 environment |
 | MetaHuman data | Your own Creator Core Data and licensed reference content |
 
@@ -19,7 +19,7 @@ An Unreal build/patch mismatch can require rebuilding the bridge. Other platform
 
 ## 1. Install the Blender add-on
 
-1. Download [`metahuman_maker-0.346.0.zip`](https://github.com/TREE-Ind/MetahumanMaker/releases/download/v0.346.0/metahuman_maker-0.346.0.zip) from the [public preview release](https://github.com/TREE-Ind/MetahumanMaker/releases/tag/v0.346.0).
+1. Download [`metahuman_maker-0.347.0.zip`](https://github.com/TREE-Ind/MetahumanMaker/releases/download/v0.347.0/metahuman_maker-0.347.0.zip) from the [public preview release](https://github.com/TREE-Ind/MetahumanMaker/releases/tag/v0.347.0).
 2. In Blender, open **Edit → Preferences → Add-ons → Install from Disk**.
 3. Select the ZIP, enable **MetaHuman Maker**, then open the 3D View sidebar with **N** and choose **MetaHuman Maker**.
 4. Set a writable **Project Folder** and a character name. Save through the add-on as you work.
@@ -97,7 +97,7 @@ python tools/build_groom_alembic.py --engine 'C:/Program Files/Epic Games/UE_5.8
 python tools/build.py --addon-only
 ```
 
-This produces `dist/metahuman_maker-0.346.0.zip`. The native helper must exist before packaging; source archives deliberately omit executables. See the [groom helper README](../create_metahuman/native/README.md).
+This produces `dist/metahuman_maker-0.347.0.zip`. The native helper must exist before packaging; source archives deliberately omit executables. See the [groom helper README](../create_metahuman/native/README.md).
 
 Build the bridge against your own engine:
 
@@ -113,4 +113,4 @@ The product and Blender sidebar are now **MetaHuman Maker**. The Python module `
 
 ## Published packages
 
-[Blender installer](https://github.com/TREE-Ind/MetahumanMaker/releases/download/v0.346.0/metahuman_maker-0.346.0.zip) ? [UE 5.8 bridge](https://github.com/TREE-Ind/MetahumanMaker/releases/download/v0.346.0/MetaHumanMakerBridge-UE5.8-0.29.0.zip) ? [SHA256 checksums](https://github.com/TREE-Ind/MetahumanMaker/releases/download/v0.346.0/SHA256SUMS.txt) ? [Release notes and source archive](https://github.com/TREE-Ind/MetahumanMaker/releases/tag/v0.346.0)
+[Blender installer](https://github.com/TREE-Ind/MetahumanMaker/releases/download/v0.347.0/metahuman_maker-0.347.0.zip) ? [UE 5.8 bridge](https://github.com/TREE-Ind/MetahumanMaker/releases/download/v0.347.0/MetaHumanMakerBridge-UE5.8-0.30.0.zip) ? [SHA256 checksums](https://github.com/TREE-Ind/MetahumanMaker/releases/download/v0.347.0/SHA256SUMS.txt) ? [Release notes and source archive](https://github.com/TREE-Ind/MetahumanMaker/releases/tag/v0.347.0)

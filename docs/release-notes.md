@@ -1,6 +1,8 @@
 # Release notes
 
-## Source updates after v0.346.0
+## 0.347.0 — Two-source fitting and depth-guided skin
+
+**Add-on 0.347.0 · Unreal bridge 0.30.0 · Windows x64 · Blender 5.2.x / UE 5.8.x**
 
 - Added separate head/body scan fitting for the collar, throat, jawline, rear skull, neck, clavicles, and upper traps. The tools measure source agreement, preserve the shared native attachment, and carry accepted corrections into the projected sculpt. Scan comparisons and regional guards help catch regressions outside the repair area.
 - Added reference-space refinements for eyelid contours, neutral gaze, local lip and lid color, and chart-aware paint healing. Source and target triangle masks keep unrelated surfaces out of local skin reprojection. Shape-only Creator updates can retain the current texture set.

@@ -1,7 +1,7 @@
 {
   "FileVersion": 3,
-  "Version": 29,
-  "VersionName": "0.29.0",
+  "Version": 30,
+  "VersionName": "0.30.0",
   "FriendlyName": "MetaHuman Maker Bridge",
   "Description": "Local groom exchange, native DNA expressions and animated-map drivers, and anatomical body evaluation for Unreal Engine 5.8.",
   "Category": "Editor",

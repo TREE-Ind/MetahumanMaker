@@ -36,21 +36,26 @@ print(json.dumps(report, indent=2))
 # Package an already compiled editor bridge. Run UAT BuildPlugin first.
 plugin = destination / "CreateMetaHumanBridge-UE5.8"
 if not args.addon_only and (plugin / "Binaries/Win64/UnrealEditor-CreateMetaHumanBridge.dll").is_file():
-    bridge_version = json.loads((plugin / 'CreateMetaHumanBridge.uplugin').read_text(encoding='utf-8'))['VersionName']
+    built_descriptor = json.loads((plugin / 'CreateMetaHumanBridge.uplugin').read_text(encoding='utf-8'))
+    source_descriptor = json.loads((root / 'plugins/CreateMetaHumanBridge/CreateMetaHumanBridge.uplugin').read_text(encoding='utf-8'))
+    for key in ('Version', 'VersionName', 'Modules', 'Plugins'):
+        if built_descriptor[key] != source_descriptor[key]:
+            raise RuntimeError('Compiled bridge does not match the source descriptor: '+key)
+    bridge_version = built_descriptor['VersionName']
     output = destination / (BRIDGE_PACKAGE_NAME + '-UE5.8-' + bridge_version + '.zip')
     with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         for path in sorted(plugin.rglob("*")):
             relative = path.relative_to(plugin)
             if (
                 path.is_file()
-                and "Intermediate" not in relative.parts
+                and ("Intermediate" not in relative.parts or (
+                    any(module in relative.parts for module in ('CreateMetaHumanRuntime', 'CreateMetaHumanBridge'))
+                    and path.suffix.lower() in {".h", ".lib", ".precompiled", ".obj"}
+                ))
                 and path.suffix.lower() != ".pdb"
                 and relative.as_posix() not in {'LICENSE','THIRD_PARTY_NOTICES.md'}
             ):
-                if relative.as_posix() == 'CreateMetaHumanBridge.uplugin':
-                    archive.write(root / 'plugins/CreateMetaHumanBridge/CreateMetaHumanBridge.uplugin', Path('CreateMetaHumanBridge') / relative)
-                else:
-                    archive.write(path, Path("CreateMetaHumanBridge") / relative)
+                archive.write(path, Path("CreateMetaHumanBridge") / relative)
         for name in ('LICENSE','THIRD_PARTY_NOTICES.md'):
             archive.write(root/name,Path('CreateMetaHumanBridge')/name)
     report = {

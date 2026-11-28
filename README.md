@@ -7,18 +7,18 @@
 A Blender add-on from [TREE Industries](https://tree.industries/) for turning photos and source meshes into editable MetaHuman characters. Fit and shape the character, repair difficult regions, reconstruct missing skin detail, and carry your work into Unreal Engine. Work through the guided interface or let a connected AI agent operate the same tools through Blender MCP.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-2fb581)](LICENSE)
-[![Preview: 0.346.0](https://img.shields.io/badge/preview-0.346.0-147562)](docs/release-notes.md)
+[![Preview: 0.347.0](https://img.shields.io/badge/preview-0.347.0-147562)](docs/release-notes.md)
 [![Blender: 5.2](https://img.shields.io/badge/Blender-5.2-147562)](docs/installation.md)
 [![Unreal: 5.8](https://img.shields.io/badge/Unreal-5.8-147562)](docs/installation.md)
 [![Platform: Windows x64](https://img.shields.io/badge/platform-Windows_x64-147562)](docs/installation.md)
 
 [Get started](docs/quickstart.md) · [Install](docs/installation.md) · [Agent guide](docs/agents.md) · [Troubleshooting](docs/troubleshooting.md) · [Contribute](CONTRIBUTING.md)
 
-[Download v0.346.0](https://github.com/TREE-Ind/MetahumanMaker/releases/tag/v0.346.0) · [Watch the launch film](https://github.com/TREE-Ind/MetahumanMaker/releases/download/v0.346.0/TREE_Industries_MetaHuman_Maker_Launch_Four_Characters.mp4) · [Film details](docs/launch.md)
+[Download v0.347.0](https://github.com/TREE-Ind/MetahumanMaker/releases/tag/v0.347.0) · [Watch the launch film](https://github.com/TREE-Ind/MetahumanMaker/releases/download/v0.346.0/TREE_Industries_MetaHuman_Maker_Launch_Four_Characters.mp4) · [Film details](docs/launch.md)
 
 [![MetaHuman Maker: the Orc, outfitted Genie, Warrior and gray Alien, created with the add-on](docs/media/hero.jpg)](https://github.com/TREE-Ind/MetahumanMaker/releases/download/v0.346.0/TREE_Industries_MetaHuman_Maker_Launch_Four_Characters.mp4)
 
-The `main` and `development` branches contain source updates beyond the packaged v0.346.0 preview. Build from source to use those updates, and rebuild the bridge when native code changes. Photo fitting creates an editable starting identity; accurate likeness and hair require further authoring.
+The v0.347.0 preview packages the two-source fitting, depth-guided skin layers, and native bridge updates. Use the matching bridge for Unreal workflows. Photo fitting creates an editable starting identity; accurate likeness and hair require further authoring.
 
 ## Bring the reference. Keep creative control.
 
@@ -92,12 +92,12 @@ The Genie, Orc, alien and photo study exercise different parts of the toolset. R
 
 ## Install and try it
 
-The launch target is **Windows x64, Blender 5.2.x and Unreal Engine 5.8.x**; local workflows were exercised on Blender **5.2.3** and UE **5.8.2**. The bridge is **0.29.0**. Other platforms and versions need separate validation.
+The launch target is **Windows x64, Blender 5.2.x and Unreal Engine 5.8.x**; local workflows were exercised on Blender **5.2.3** and UE **5.8.2**. The bridge is **0.30.0**. Other platforms and versions need separate validation.
 
 | Download / component | Purpose |
 | --- | --- |
-| [`metahuman_maker-0.346.0.zip`](https://github.com/TREE-Ind/MetahumanMaker/releases/download/v0.346.0/metahuman_maker-0.346.0.zip) | Installable Blender add-on, including the Windows groom helper. |
-| [`MetaHumanMakerBridge-UE5.8-0.29.0.zip`](https://github.com/TREE-Ind/MetahumanMaker/releases/download/v0.346.0/MetaHumanMakerBridge-UE5.8-0.29.0.zip) | Compiled Windows editor bridge for the tested Unreal installation. |
+| [`metahuman_maker-0.347.0.zip`](https://github.com/TREE-Ind/MetahumanMaker/releases/download/v0.347.0/metahuman_maker-0.347.0.zip) | Installable Blender add-on, including the Windows groom helper. |
+| [`MetaHumanMakerBridge-UE5.8-0.30.0.zip`](https://github.com/TREE-Ind/MetahumanMaker/releases/download/v0.347.0/MetaHumanMakerBridge-UE5.8-0.30.0.zip) | Compiled Windows bridge for the tested Unreal installation, with Win64 arm-corrective runtime binaries. |
 | Source archive / Git checkout | Development and rebuilding; not a Blender installer. |
 
 1. Install the Blender ZIP through **Preferences → Add-ons → Install from Disk**, enable **MetaHuman Maker**, then open **N → MetaHuman Maker** in the 3D View.

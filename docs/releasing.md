@@ -15,9 +15,9 @@ Prepare these alongside a SHA256 list:
 
 | Asset | Purpose |
 | --- | --- |
-| `metahuman_maker-0.346.0.zip` | Blender installer. |
-| `MetaHumanMakerBridge-UE5.8-0.29.0.zip` | Windows native bridge for the tested engine build. |
-| `metahuman_maker-source-0.346.0.zip` | Audited source archive and manifest. |
+| `metahuman_maker-0.347.0.zip` | Blender installer. |
+| `MetaHumanMakerBridge-UE5.8-0.30.0.zip` | Windows native bridge for the tested engine build. |
+| `metahuman_maker-source-0.347.0.zip` | Audited source archive and manifest. |
 | `TREE_Industries_MetaHuman_Maker_Launch.mp4` | TREE-branded launch film; upload as a release/media asset, not ordinary source history. |
 | `SHA256SUMS.txt` | Content identities for the prepared assets. |
 

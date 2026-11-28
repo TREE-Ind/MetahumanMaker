@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "project": "MetaHuman Maker",
-  "version": "0.346.0",
+  "version": "0.347.0",
   "license": "MIT",
   "text_normalization": "LF for public text; vendored viewer bytes retained",
   "scope": "Original project code; separately licensed dependencies retain their notices",
   "file_count": 504,
-  "total_bytes": 10058512,
+  "total_bytes": 10058997,
   "files": {
     ".editorconfig": {
       "bytes": 265,
@@ -53,8 +53,8 @@
       "sha256": "02a95a3370ebd254be2d65d36897d4070b31d16a5b6cc18a67f2503fd0520b01"
     },
     "README.md": {
-      "bytes": 10896,
-      "sha256": "b1cda073432255c65fcada0e01fecb70c5800a20ccc9be29e650ea83fcd6019a"
+      "bytes": 10898,
+      "sha256": "cd9b7dc80d11965d64ca4184cc23bd1a508d268fb4e05931cb89a9584f6b9063"
     },
     "SECURITY.md": {
       "bytes": 1128,
@@ -74,7 +74,7 @@
     },
     "create_metahuman/__init__.py": {
       "bytes": 42197,
-      "sha256": "4b297d680b1e0ca0b78675da736f63100532268441ebcf750de79403e3639685"
+      "sha256": "eb9f53a86744689b9d90dee03808a597e9b3c4e657c224d3acbc269c7be6c313"
     },
     "create_metahuman/accurate_surface.py": {
       "bytes": 12807,
@@ -1738,11 +1738,11 @@
     },
     "docs/development.md": {
       "bytes": 4439,
-      "sha256": "37fea37fdc4e0c40cd3a33cba8b3a1e0155a187c4d4a859400047709c2eb5af0"
+      "sha256": "69383394bc7a9638c0f245db9fcd8e91d1888d0e534df45e60d47340700b437d"
     },
     "docs/installation.md": {
       "bytes": 8375,
-      "sha256": "403bc33b872c2ed287f4e9680ae736cae7203a0912f262ef3494c922b67fd1f2"
+      "sha256": "f7d978dff109a7a69cae8d701a6c9a883dfedd36470e6a1cc1a36d82d7a6d6da"
     },
     "docs/known-issues.md": {
       "bytes": 5233,
@@ -1797,12 +1797,12 @@
       "sha256": "c184bf93b34a24ab2967037cd9dc635207a27d0c6108dcd021d02d67feb276b9"
     },
     "docs/release-notes.md": {
-      "bytes": 25728,
-      "sha256": "8e8dba01060b16c30a89f6198854e19f05b5a4f71bae4f66d51d5039d338d71e"
+      "bytes": 25838,
+      "sha256": "fdb7b126117b5fbaf1c777d6eb6b3a795c43bafec94ac295dd156aa301149f99"
     },
     "docs/releasing.md": {
       "bytes": 2675,
-      "sha256": "352acc07ea2066eef1e0a987bd5f7da036556e6ceb8a76c9fe649f952b0883f7"
+      "sha256": "bf8ea143e8350a0728a7b769581d107983c421c2bfde31b5fe6e06aea6c1f6a8"
     },
     "docs/troubleshooting.md": {
       "bytes": 3849,
@@ -1814,7 +1814,7 @@
     },
     "plugins/CreateMetaHumanBridge/CreateMetaHumanBridge.uplugin": {
       "bytes": 1027,
-      "sha256": "e48fb8caec64e08584e58744bafb16db46485e291e1826f1abcb2ffd22c09a35"
+      "sha256": "7764fa412a5c86dd141a05db72c681e862e807142063aaefc4e52d7075e71d62"
     },
     "plugins/CreateMetaHumanBridge/Source/CreateMetaHumanBridge/CreateMetaHumanBridge.Build.cs": {
       "bytes": 949,
@@ -1969,8 +1969,8 @@
       "sha256": "38c6ca289b7467f2cdc332de4452e00b6e540805a4617eec9b27849dd6b4db2d"
     },
     "tools/build.py": {
-      "bytes": 3205,
-      "sha256": "471a131e63da0c2c8cbf3f55d22def8f4a3a68eca1e1da8304996c396578b36f"
+      "bytes": 3578,
+      "sha256": "beb807a16572244177311749ea2b523694e319e60e8794f6352bf729d729134a"
     },
     "tools/build_groom_alembic.py": {
       "bytes": 2633,

@@ -1,7 +1,7 @@
 bl_info = {
     "name": "MetaHuman Maker",
     "author": "TREE Industries and contributors",
-    "version": (0, 346, 0),
+    "version": (0, 347, 0),
     "blender": (5, 2, 0),
     "location": "View3D > Sidebar > MetaHuman Maker",
     "description": "Character authoring for artists and AI agents; Unreal MetaHuman exchange",

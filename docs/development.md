@@ -54,7 +54,7 @@ After the groom helper is built:
 
 ```powershell
 python tools/build.py --addon-only
-python tools/verify_package.py dist/metahuman_maker-0.346.0.zip
+python tools/verify_package.py dist/metahuman_maker-0.347.0.zip
 ```
 
 Source and package inventories must match; dependency notices are included. The Unreal bridge has its own version and engine-specific build. Rebuild it when changing native code or targeting a different engine build.
@@ -62,7 +62,7 @@ Source and package inventories must match; dependency notices are included. The 
 ## Prepare a clean public source tree
 
 ```powershell
-python tools/source_release.py --archive --stage build/github-ready-metahuman-maker-0.346.0
+python tools/source_release.py --archive --stage build/github-ready-metahuman-maker-0.347.0
 ```
 
 Use a fresh destination. The tool selects an explicit public inventory, audits included text and documentation media, writes SHA256 identities, and verifies the staged tree. It does not follow linked directories or inspect excluded credential files. The source archive omits binaries; release installers are separate assets.
